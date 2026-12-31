@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.4.2';
+  const GAME_VERSION = '1.4.3';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -966,6 +966,7 @@
       this.lastTap = { cardId: null, time: 0 };
       this.toastTimer = null;
       this.hintTimer = null;
+      this.autoCompleteTimer = null;
       this.deferredInstallPrompt = null;
 
       this.applyPreferencesToUI();
@@ -1000,6 +1001,10 @@
 
     newGame() {
       this.stopTimer();
+      if (this.autoCompleteTimer) {
+        clearTimeout(this.autoCompleteTimer);
+        this.autoCompleteTimer = null;
+      }
       this.cascade.stop();
       this.dom.victoryModal.classList.add('hidden');
       this.dom.btnAutoComplete.classList.add('hidden');
@@ -1467,12 +1472,129 @@
       return this.foundations.every((f) => f.length === 13);
     }
 
+    canCardGoToFoundation(card, foundationPile) {
+      if (foundationPile.length === 0) return card.rank === 1;
+      const top = foundationPile[foundationPile.length - 1];
+      return top.suit === card.suit && card.rank === top.rank + 1;
+    }
+
+    canCardGoToTableau(card, tableauPile) {
+      if (tableauPile.length === 0) return card.rank === 13;
+      const top = tableauPile[tableauPile.length - 1];
+      return top.faceUp && top.color !== card.color && card.rank === top.rank - 1;
+    }
+
+    findNextAutoCompleteAction(state, allowWasteToTableau = false) {
+      // 1. Lowest-rank available card to Foundation (from tableau or waste top)
+      let best = null;
+      for (let t = 0; t < 7; t++) {
+        const pile = state.tableaus[t];
+        if (pile.length === 0) continue;
+        const top = pile[pile.length - 1];
+        for (let f = 0; f < 4; f++) {
+          if (this.canCardGoToFoundation(top, state.foundations[f])) {
+            if (!best || top.rank < best.rank) {
+              best = { type: 't2f', t, f, rank: top.rank };
+            }
+            break;
+          }
+        }
+      }
+
+      if (state.waste.length > 0) {
+        const top = state.waste[state.waste.length - 1];
+        for (let f = 0; f < 4; f++) {
+          if (this.canCardGoToFoundation(top, state.foundations[f])) {
+            if (!best || top.rank < best.rank) {
+              best = { type: 'w2f', f, rank: top.rank };
+            }
+            break;
+          }
+        }
+      }
+
+      if (best) return best;
+
+      // 2. In Draw 3, if a full stock/waste pass found no foundation play, move waste -> tableau to shift 3-card parity
+      if (allowWasteToTableau && state.waste.length > 0) {
+        const top = state.waste[state.waste.length - 1];
+        let targetCol = -1;
+        let maxLen = -1;
+        for (let t = 0; t < 7; t++) {
+          if (this.canCardGoToTableau(top, state.tableaus[t]) && state.tableaus[t].length > maxLen) {
+            maxLen = state.tableaus[t].length;
+            targetCol = t;
+          }
+        }
+        if (targetCol !== -1) {
+          return { type: 'w2t', t: targetCol };
+        }
+      }
+
+      // 3. Draw from stock or recycle waste back into stock
+      if (state.stock.length > 0) return { type: 'draw' };
+      if (state.waste.length > 0) return { type: 'recycle' };
+
+      return null;
+    }
+
     canAutoComplete() {
       if (this.hasWon || this.autoCompleting) return false;
-      if (this.stock.length > 0 || this.waste.length > 0) return false;
-      const anyTableauCards = this.tableaus.some((col) => col.length > 0);
-      if (!anyTableauCards) return false;
-      return this.tableaus.every((col) => col.every((card) => card.faceUp));
+      const anyRemaining =
+        this.stock.length > 0 ||
+        this.waste.length > 0 ||
+        this.tableaus.some((col) => col.length > 0);
+      if (!anyRemaining) return false;
+
+      // Every tableau card must already be face-up (no hidden cards left to reveal)
+      const allTableauFaceUp = this.tableaus.every((col) => col.every((card) => card.faceUp));
+      if (!allTableauFaceUp) return false;
+
+      // In Draw 1 (or when stock & waste are empty), completion is mathematically 100% guaranteed
+      if (this.drawCount === 1 || (this.stock.length === 0 && this.waste.length === 0)) {
+        return true;
+      }
+
+      // In Draw 3 with cards remaining in stock/waste, dry-run verify auto-complete reaches all 52 cards
+      const sim = {
+        stock: this.cloneCards(this.stock),
+        waste: this.cloneCards(this.waste),
+        foundations: this.foundations.map((f) => this.cloneCards(f)),
+        tableaus: this.tableaus.map((t) => this.cloneCards(t)),
+      };
+      let cyclesWithoutProgress = 0;
+      for (let i = 0; i < 600; i++) {
+        if (sim.foundations.every((f) => f.length === 13)) return true;
+        const action = this.findNextAutoCompleteAction(sim, cyclesWithoutProgress >= 1);
+        if (!action) return false;
+
+        if (action.type === 't2f') {
+          sim.foundations[action.f].push(sim.tableaus[action.t].pop());
+          cyclesWithoutProgress = 0;
+        } else if (action.type === 'w2f') {
+          sim.foundations[action.f].push(sim.waste.pop());
+          cyclesWithoutProgress = 0;
+        } else if (action.type === 'w2t') {
+          sim.tableaus[action.t].push(sim.waste.pop());
+          cyclesWithoutProgress = 0;
+        } else if (action.type === 'draw') {
+          const count = Math.min(this.drawCount, sim.stock.length);
+          for (let k = 0; k < count; k++) {
+            const c = sim.stock.pop();
+            c.faceUp = true;
+            sim.waste.push(c);
+          }
+        } else if (action.type === 'recycle') {
+          while (sim.waste.length > 0) {
+            const c = sim.waste.pop();
+            c.faceUp = false;
+            sim.stock.push(c);
+          }
+          cyclesWithoutProgress += 1;
+          if (cyclesWithoutProgress >= 3) return false;
+        }
+      }
+      return sim.foundations.every((f) => f.length === 13);
     }
 
     checkPostMoveState() {
@@ -1489,50 +1611,97 @@
 
     runAutoComplete() {
       if (!this.canAutoComplete()) return;
+      this.ensureTimerStarted();
       this.autoCompleting = true;
       this.selected = null;
       this.dom.btnAutoComplete.classList.add('hidden');
       this.updateHUD();
 
+      let cyclesWithoutProgress = 0;
+      let safetySteps = 0;
+
       const step = () => {
+        if (!this.autoCompleting) return;
         if (this.isWon()) {
           this.autoCompleting = false;
+          this.autoCompleteTimer = null;
           this.handleVictory();
           return;
         }
 
-        // Always move lowest available rank from tableau to foundation
-        let bestMove = null;
-        for (let t = 0; t < 7; t++) {
-          const pile = this.tableaus[t];
-          if (pile.length === 0) continue;
-          const top = pile[pile.length - 1];
-          for (let f = 0; f < 4; f++) {
-            if (this.canMoveToFoundation([top], f)) {
-              if (!bestMove || top.rank < bestMove.rank) {
-                bestMove = { t, f, rank: top.rank };
-              }
-            }
-          }
-        }
-
-        if (!bestMove) {
+        if (++safetySteps > 600) {
           this.autoCompleting = false;
+          this.autoCompleteTimer = null;
           this.updateHUD();
           return;
         }
 
-        const card = this.tableaus[bestMove.t].pop();
-        this.foundations[bestMove.f].push(card);
-        if (!this.scoredFoundationCards.has(card.id)) {
-          this.scoredFoundationCards.add(card.id);
-          this.score += 10;
+        const action = this.findNextAutoCompleteAction(this, cyclesWithoutProgress >= 1);
+        if (!action) {
+          this.autoCompleting = false;
+          this.autoCompleteTimer = null;
+          this.updateHUD();
+          return;
         }
-        this.moves += 1;
-        this.sound.playFoundation(card.rank);
-        this.render();
 
-        setTimeout(step, 85);
+        this.recentlyFlippedIds.clear();
+        let delayMs = 75;
+
+        if (action.type === 't2f') {
+          const card = this.tableaus[action.t].pop();
+          this.foundations[action.f].push(card);
+          if (!this.scoredFoundationCards.has(card.id)) {
+            this.scoredFoundationCards.add(card.id);
+            this.score += 10;
+          }
+          this.moves += 1;
+          cyclesWithoutProgress = 0;
+          this.sound.playFoundation(card.rank);
+        } else if (action.type === 'w2f') {
+          const card = this.waste.pop();
+          this.foundations[action.f].push(card);
+          if (!this.scoredFoundationCards.has(card.id)) {
+            this.scoredFoundationCards.add(card.id);
+            this.score += 10;
+          }
+          this.moves += 1;
+          cyclesWithoutProgress = 0;
+          this.sound.playFoundation(card.rank);
+        } else if (action.type === 'w2t') {
+          const card = this.waste.pop();
+          this.tableaus[action.t].push(card);
+          if (!this.scoredWasteCards.has(card.id)) {
+            this.scoredWasteCards.add(card.id);
+            this.score += 5;
+          }
+          this.moves += 1;
+          cyclesWithoutProgress = 0;
+          this.sound.playPlace();
+        } else if (action.type === 'draw') {
+          const count = Math.min(this.drawCount, this.stock.length);
+          for (let i = 0; i < count; i++) {
+            const card = this.stock.pop();
+            card.faceUp = true;
+            this.waste.push(card);
+            this.recentlyFlippedIds.add(card.id);
+          }
+          this.moves += 1;
+          this.sound.playFlip();
+          delayMs = 45;
+        } else if (action.type === 'recycle') {
+          while (this.waste.length > 0) {
+            const card = this.waste.pop();
+            card.faceUp = false;
+            this.stock.push(card);
+          }
+          this.moves += 1;
+          cyclesWithoutProgress += 1;
+          this.sound.playFlip();
+          delayMs = 55;
+        }
+
+        this.render();
+        this.autoCompleteTimer = setTimeout(step, delayMs);
       };
 
       step();
