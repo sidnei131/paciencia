@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.3.1';
+  const GAME_VERSION = '1.3.2';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1551,34 +1551,81 @@
         }
       }
 
-      // 2. Waste Pile (fanned toward center spacer when Draw 3 is active)
+      // 2. Waste Pile (stacked with accumulation effect; fanned toward center spacer in Draw 3)
       this.clearPileCards(this.dom.waste);
       if (this.waste.length > 0) {
-        const visibleCount = this.drawCount === 3 ? Math.min(3, this.waste.length) : 1;
-        const startIdx = this.waste.length - visibleCount;
-        const cardW = this.dom.waste.getBoundingClientRect().width || 100;
-        const fanStep = Math.round(cardW * 0.3);
+        if (this.drawCount === 3) {
+          const visibleCount = Math.min(3, this.waste.length);
+          const startIdx = this.waste.length - visibleCount;
+          const cardW = this.dom.waste.getBoundingClientRect().width || 100;
+          const fanStep = Math.round(cardW * 0.3);
 
-        for (let i = startIdx; i < this.waste.length; i++) {
-          const card = this.waste[i];
-          const isTop = i === this.waste.length - 1;
-          const isSelected =
-            isTop && this.selected && this.selected.pileType === 'waste';
-          const el = createCardElement(card, {
-            pileType: 'waste',
-            pileIndex: 0,
-            cardIndex: i,
-            playable: isTop,
-            selected: isSelected,
-            justFlipped: this.recentlyFlippedIds.has(card.id),
-          });
-          // In left-handed mode, fan left into center spacer while keeping left-edge indices readable
-          const offsetIndex =
-            this.handedness === 'left' ? i - (this.waste.length - 1) : i - startIdx;
-          el.style.left = `${offsetIndex * fanStep}px`;
-          el.style.zIndex = String(i - startIdx + 1);
-          if (!isTop) el.style.cursor = 'default';
-          this.dom.waste.appendChild(el);
+          // Render the card directly underneath the fan when more than 3 cards have accumulated
+          if (startIdx > 0) {
+            const baseIdx = startIdx - 1;
+            const baseCard = this.waste[baseIdx];
+            const baseEl = createCardElement(baseCard, {
+              pileType: 'waste',
+              pileIndex: 0,
+              cardIndex: baseIdx,
+              playable: false,
+            });
+            const baseOffset =
+              this.handedness === 'left' ? startIdx - (this.waste.length - 1) : 0;
+            baseEl.style.left = `${baseOffset * fanStep}px`;
+            baseEl.style.top = '2px';
+            baseEl.style.zIndex = '0';
+            baseEl.style.cursor = 'default';
+            this.dom.waste.appendChild(baseEl);
+          }
+
+          for (let i = startIdx; i < this.waste.length; i++) {
+            const card = this.waste[i];
+            const isTop = i === this.waste.length - 1;
+            const isSelected =
+              isTop && this.selected && this.selected.pileType === 'waste';
+            const el = createCardElement(card, {
+              pileType: 'waste',
+              pileIndex: 0,
+              cardIndex: i,
+              playable: isTop,
+              selected: isSelected,
+              justFlipped: this.recentlyFlippedIds.has(card.id),
+            });
+            // In left-handed mode, fan left into center spacer while keeping left-edge indices readable
+            const offsetIndex =
+              this.handedness === 'left' ? i - (this.waste.length - 1) : i - startIdx;
+            el.style.left = `${offsetIndex * fanStep}px`;
+            el.style.zIndex = String(i - startIdx + 1);
+            if (!isTop) el.style.cursor = 'default';
+            this.dom.waste.appendChild(el);
+          }
+        } else {
+          // Draw 1: render up to top 3 face-up cards with subtle stack thickness
+          // so dragging the top card immediately reveals the card directly beneath it
+          const stackCount = Math.min(3, this.waste.length);
+          const startIdx = this.waste.length - stackCount;
+
+          for (let i = startIdx; i < this.waste.length; i++) {
+            const card = this.waste[i];
+            const layer = i - startIdx;
+            const isTop = i === this.waste.length - 1;
+            const isSelected =
+              isTop && this.selected && this.selected.pileType === 'waste';
+            const el = createCardElement(card, {
+              pileType: 'waste',
+              pileIndex: 0,
+              cardIndex: i,
+              playable: isTop,
+              selected: isSelected,
+              justFlipped: isTop && this.recentlyFlippedIds.has(card.id),
+            });
+            el.style.top = `${-layer * 1.5}px`;
+            el.style.left = `${-layer * 1.5}px`;
+            el.style.zIndex = String(layer + 1);
+            if (!isTop) el.style.cursor = 'default';
+            this.dom.waste.appendChild(el);
+          }
         }
       }
 
