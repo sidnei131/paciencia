@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.4.1';
+  const GAME_VERSION = '1.4.2';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -253,10 +253,27 @@
   }
 
   // --------------------------------------------------------------------------
-  // SVG Artwork Helpers for Court Cards & Ace of Spades
+  // Crisp Custom SVG Suit Glyphs & Court Artwork
+  // (Deeply-notched 3-lobe Clubs vs sharp spearhead Spades for instant clarity)
   // --------------------------------------------------------------------------
 
-  function buildCourtSVG(rank, suitSymbol) {
+  const SUIT_SVG_PATHS = {
+    spades:
+      '<path d="M12 1.2 C10.4 4.8 3.2 9.4 3.2 14.3 C3.2 17.6 5.8 19.6 8.5 19.6 C10.1 19.6 11.1 18.8 11.6 17.7 C11.4 19.9 10.2 21.6 8.2 22.8 H15.8 C13.8 21.6 12.6 19.9 12.4 17.7 C12.9 18.8 13.9 19.6 15.5 19.6 C18.2 19.6 20.8 17.6 20.8 14.3 C20.8 9.4 13.6 4.8 12 1.2 Z"/>',
+    clubs:
+      '<circle cx="12" cy="5.8" r="4.5"/><circle cx="5.9" cy="13.2" r="4.5"/><circle cx="18.1" cy="13.2" r="4.5"/><circle cx="12" cy="12.2" r="2.2"/><path d="M10.9 13.8 H13.1 C13.3 18.2 14.5 21 16.4 22.8 H7.6 C9.5 21 10.7 18.2 10.9 13.8 Z"/>',
+    hearts:
+      '<path d="M12 22.2 C12 22.2 2.4 15.6 2.4 8.6 C2.4 4.8 5.2 2.2 8.4 2.2 C10.4 2.2 11.5 3.3 12 4.8 C12.5 3.3 13.6 2.2 15.6 2.2 C18.8 2.2 21.6 4.8 21.6 8.6 C21.6 15.6 12 22.2 12 22.2 Z"/>',
+    diamonds:
+      '<path d="M12 1.4 C14.5 6.4 17.6 9.5 21.6 12 C17.6 14.5 14.5 17.6 12 22.6 C9.5 17.6 6.4 14.5 2.4 12 C6.4 9.5 9.5 6.4 12 1.4 Z"/>',
+  };
+
+  function buildSuitSVG(suitId) {
+    return `<svg class="suit-svg suit-${suitId}" viewBox="0 0 24 24" aria-hidden="true">${SUIT_SVG_PATHS[suitId]}</svg>`;
+  }
+
+  function buildCourtSVG(rank, suitId) {
+    const suitVector = SUIT_SVG_PATHS[suitId];
     if (rank === 13) {
       // King Crown Emblem
       return `
@@ -266,7 +283,7 @@
           <circle cx="18" cy="15" r="2.6" fill="#c59c42"/>
           <circle cx="32" cy="11" r="3" fill="#c59c42"/>
           <circle cx="46" cy="15" r="2.6" fill="#c59c42"/>
-          <text x="32" y="66" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+          <g transform="translate(20, 47)" fill="currentColor">${suitVector}</g>
         </svg>`;
     }
     if (rank === 12) {
@@ -279,7 +296,7 @@
           <circle cx="22" cy="21" r="2.2" fill="#c59c42"/>
           <circle cx="42" cy="21" r="2.2" fill="#c59c42"/>
           <rect x="15" y="38" width="34" height="5" rx="2.5" fill="currentColor" opacity="0.7"/>
-          <text x="32" y="66" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+          <g transform="translate(20, 47)" fill="currentColor">${suitVector}</g>
         </svg>`;
     }
     // Jack Heraldic Shield Emblem
@@ -287,47 +304,47 @@
       <svg viewBox="0 0 64 76" aria-hidden="true">
         <path d="M17 16 H47 V34 C47 45 39 52 32 56 C25 52 17 45 17 34 Z" fill="none" stroke="currentColor" stroke-width="2.6" opacity="0.85"/>
         <path d="M32 16 V55 M18 32 H46" stroke="#c59c42" stroke-width="1.8" opacity="0.75"/>
-        <text x="32" y="43" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+        <g transform="translate(21, 23) scale(0.92)" fill="currentColor">${suitVector}</g>
         <text x="32" y="70" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="2" fill="currentColor" opacity="0.62">VALETE</text>
       </svg>`;
   }
 
   function buildCardFaceInnerHTML(card) {
-    const suit = SUIT_MAP[card.suit];
+    const suitIcon = buildSuitSVG(card.suit);
     const rankLabel = RANK_LABELS[card.rank];
 
     let centerHTML = '';
     if (card.rank === 1) {
       if (card.suit === 'spades') {
-        centerHTML = `<div class="card-center-suit ace-spades-suit">♠</div>`;
+        centerHTML = `<div class="card-center-suit ace-spades-suit">${suitIcon}</div>`;
       } else {
-        centerHTML = `<div class="card-center-suit">${suit.symbol}</div>`;
+        centerHTML = `<div class="card-center-suit">${suitIcon}</div>`;
       }
     } else if (card.rank >= 11) {
-      centerHTML = `<div class="card-court-frame">${buildCourtSVG(card.rank, suit.symbol)}</div>`;
+      centerHTML = `<div class="card-court-frame">${buildCourtSVG(card.rank, card.suit)}</div>`;
     } else {
       const pips = PIP_LAYOUTS[card.rank]
         .map(
           ([x, y, flip]) =>
-            `<span class="pip${flip ? ' flip' : ''}" style="left:${x}%;top:${y}%;">${suit.symbol}</span>`
+            `<span class="pip${flip ? ' flip' : ''}" style="left:${x}%;top:${y}%;">${suitIcon}</span>`
         )
         .join('');
       centerHTML = `
         <div class="pip-grid">${pips}</div>
-        <div class="card-center-suit card-mobile-suit">${suit.symbol}</div>
+        <div class="card-center-suit card-mobile-suit">${suitIcon}</div>
       `;
     }
 
     return `
       <div class="card-corner top-left">
         <span class="card-rank">${rankLabel}</span>
-        <span class="card-suit-sm">${suit.symbol}</span>
+        <span class="card-suit-sm">${suitIcon}</span>
       </div>
-      <div class="card-top-strip">${suit.symbol}</div>
+      <div class="card-top-strip">${suitIcon}</div>
       <div class="card-center">${centerHTML}</div>
       <div class="card-corner bottom-right">
         <span class="card-rank">${rankLabel}</span>
-        <span class="card-suit-sm">${suit.symbol}</span>
+        <span class="card-suit-sm">${suitIcon}</span>
       </div>
     `;
   }

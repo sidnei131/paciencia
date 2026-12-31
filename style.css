@@ -629,6 +629,9 @@ body[data-handedness="left"] .waste-pile {
   font-size: clamp(1.2rem, 2.35vw, 1.75rem);
   line-height: 0.88;
   margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .card-corner.bottom-right .card-suit-sm {
@@ -645,6 +648,22 @@ body[data-handedness="left"] .waste-pile {
   opacity: 0.96;
   pointer-events: none;
   z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.suit-svg {
+  display: block;
+  width: 0.88em;
+  height: 0.88em;
+  fill: currentColor;
+  flex-shrink: 0;
+}
+
+.card-center-suit .suit-svg {
+  width: 0.95em;
+  height: 0.95em;
 }
 
 /* Card Center Artwork */
@@ -703,6 +722,9 @@ body[data-handedness="left"] .waste-pile {
   font-size: clamp(1rem, 2.1vw, 1.65rem);
   line-height: 1;
   transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .pip.flip {
