@@ -10,6 +10,8 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
+  const GAME_VERSION = '1.2.0';
+
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
     { id: 'hearts', symbol: '♥', color: 'red', name: 'Copas' },
@@ -584,6 +586,8 @@
       this.dom.btnSound.setAttribute('aria-pressed', String(this.sound.enabled));
       this.dom.btnDraw1.classList.toggle('active', this.drawCount === 1);
       this.dom.btnDraw3.classList.toggle('active', this.drawCount === 3);
+      const versionEl = document.getElementById('app-version');
+      if (versionEl) versionEl.textContent = `Paciência v${GAME_VERSION}`;
     }
 
     createShuffledDeck() {
@@ -1146,7 +1150,7 @@
     getTableauSpacing(colCards) {
       const cardH = this.dom.stock.getBoundingClientRect().height || 150;
       const topRect = this.dom.tableaus[0].getBoundingClientRect();
-      const availableH = Math.max(cardH * 2.1, window.innerHeight - topRect.top - 26);
+      const availableH = Math.max(cardH * 2.1, window.innerHeight - topRect.top - 42);
 
       const faceDownCount = colCards.filter((c) => !c.faceUp).length;
       const faceUpCount = Math.max(0, colCards.length - faceDownCount - 1);
