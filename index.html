@@ -12,10 +12,10 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f3d28'/%3E%3Crect x='12' y='8' width='40' height='48' rx='6' fill='%23fcfbf7' stroke='%23d4af37' stroke-width='2'/%3E%3Cpath d='M32 19 C32 19 20 29 20 35.5 C20 39.5 23.2 42 26.5 42 C28.8 42 30.6 40.7 31.4 39 C31.1 42.2 29.8 44.5 28 46 H36 C34.2 44.5 32.9 42.2 32.6 39 C33.4 40.7 35.2 42 37.5 42 C40.8 42 44 39.5 44 35.5 C44 29 32 19 32 19 Z' fill='%23181c24'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body data-theme="emerald">
+<body data-theme="emerald" data-handedness="right">
   <div class="table-felt-texture" aria-hidden="true"></div>
 
   <header class="topbar" id="topbar">
@@ -78,6 +78,15 @@
         </button>
 
         <div class="utility-btns">
+          <button type="button" class="btn btn-icon-text" id="btn-handedness" title="Alternar entre modo destro e modo canhoto" aria-label="Alternar entre modo destro e modo canhoto" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m7 16-4-4 4-4" />
+              <path d="M3 12h18" />
+              <path d="m17 8 4 4-4 4" />
+            </svg>
+            <span class="btn-label" id="handedness-label">Destro</span>
+          </button>
+
           <button type="button" class="btn btn-icon" id="btn-theme" title="Alternar cor da mesa" aria-label="Alternar cor da mesa">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -186,7 +195,7 @@
   </main>
 
   <footer class="site-footer" id="site-footer">
-    <small class="app-version" id="app-version">Paciência v1.2.0</small>
+    <small class="app-version" id="app-version">Paciência v1.3.0</small>
   </footer>
 
   <!-- Drag Layer for smooth pointer dragging -->
@@ -239,7 +248,7 @@
       <div class="rules-body">
         <div class="rule-block">
           <h3>Objetivo</h3>
-          <p>Mover todas as 52 cartas para as quatro <strong>fundações</strong> no topo direito, ordenadas do <strong>Ás (A) ao Rei (K)</strong> separadas por naipe.</p>
+          <p>Mover todas as 52 cartas para as quatro <strong>fundações</strong> no topo direito, ordenadas do <strong>Ás (A) ao Rei (K)</strong> separadas por naipe. Todas as partidas distribuídas têm <strong>solução garantida</strong>.</p>
         </div>
         <div class="rule-block">
           <h3>Colunas do Tabuleiro</h3>

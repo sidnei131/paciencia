@@ -355,6 +355,7 @@ body {
 
 .stock-waste-group {
   grid-column: 1 / span 2;
+  grid-row: 1;
   display: grid;
   grid-template-columns: var(--card-w) var(--card-w);
   gap: var(--board-gap);
@@ -362,13 +363,36 @@ body {
 
 .top-spacer {
   grid-column: 3 / span 1;
+  grid-row: 1;
 }
 
 .foundations-group {
   grid-column: 4 / span 4;
+  grid-row: 1;
   display: grid;
   grid-template-columns: repeat(4, var(--card-w));
   gap: var(--board-gap);
+}
+
+/* Left-handed layout: Foundations (Aces) on the left, Waste + Stock mirrored on the right */
+body[data-handedness="left"] .foundations-group {
+  grid-column: 1 / span 4;
+}
+
+body[data-handedness="left"] .top-spacer {
+  grid-column: 5 / span 1;
+}
+
+body[data-handedness="left"] .stock-waste-group {
+  grid-column: 6 / span 2;
+}
+
+body[data-handedness="left"] .stock-pile {
+  order: 2;
+}
+
+body[data-handedness="left"] .waste-pile {
+  order: 1;
 }
 
 .tableau-row {
@@ -559,36 +583,45 @@ body {
 }
 
 .card-corner.top-left {
-  top: clamp(3px, 0.5vw, 6px);
+  top: clamp(3px, 0.45vw, 5px);
   left: clamp(4px, 0.55vw, 7px);
 }
 
 .card-corner.bottom-right {
-  bottom: clamp(3px, 0.5vw, 6px);
+  bottom: clamp(3px, 0.45vw, 5px);
   right: clamp(4px, 0.55vw, 7px);
   transform: rotate(180deg);
 }
 
 .card-rank {
   font-family: var(--font-sans);
-  font-weight: 700;
-  font-size: clamp(0.78rem, 1.55vw, 1.16rem);
-  letter-spacing: -0.04em;
+  font-weight: 800;
+  font-size: clamp(1.05rem, 2.25vw, 1.65rem);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+}
+
+.card-corner.bottom-right .card-rank {
+  font-size: clamp(0.92rem, 1.8vw, 1.32rem);
 }
 
 .card-suit-sm {
-  font-size: clamp(0.68rem, 1.25vw, 0.95rem);
-  margin-top: 1px;
+  font-size: clamp(0.8rem, 1.45vw, 1.12rem);
+  margin-top: 2px;
+}
+
+.card-corner.bottom-right .card-suit-sm {
+  font-size: clamp(0.72rem, 1.25vw, 0.95rem);
 }
 
 /* Top bar compact header visible when stacked in tableau */
 .card-top-strip {
   position: absolute;
-  top: clamp(3px, 0.48vw, 6px);
+  top: clamp(3px, 0.42vw, 6px);
   right: clamp(5px, 0.6vw, 8px);
-  font-size: clamp(0.65rem, 1.2vw, 0.92rem);
-  line-height: 1;
-  opacity: 0.92;
+  font-size: clamp(0.95rem, 1.85vw, 1.38rem);
+  line-height: 0.95;
+  opacity: 0.94;
   pointer-events: none;
   z-index: 2;
 }
@@ -596,7 +629,7 @@ body {
 /* Card Center Artwork */
 .card-center {
   position: absolute;
-  inset: 22% 16% 22% 16%;
+  inset: 27% 18% 24% 18%;
   display: flex;
   align-items: center;
   justify-content: center;

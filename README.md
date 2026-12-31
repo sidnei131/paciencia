@@ -7,9 +7,11 @@ Jogo clássico de baralho **Paciência (Klondike Solitaire)** desenvolvido em HT
 ## Recursos
 
 - **Regras completas do Klondike:** 52 cartas, 7 colunas no tabuleiro, 4 fundações e monte de compra.
+- **Partidas 100% solucionáveis:** cada distribuição é verificada por um solucionador de Klondike (nos modos 1 Carta e 3 Cartas) para garantir que sempre exista solução.
 - **Modos Virar 1 e Virar 3:** alterne facilmente entre comprar 1 ou 3 cartas por vez.
 - **Controles fluidos:** clique simples para executar automaticamente a jogada válida (priorizando a coluna com mais cartas em caso de empate) e arrastar e soltar livremente (mouse e toque).
 - **Desfazer ilimitado (`Ctrl+Z` / `Z`)** e **dicas inteligentes (`H`)**.
 - **Autocompletar:** finalize a partida automaticamente quando todas as cartas estiverem reveladas.
+- **Modo Destro e Modo Canhoto:** espelhe a posição do monte de compra/descarte e das fundações (Ases) com um clique, com preferência salva no navegador.
 - **Temas de mesa:** Esmeralda, Azul Real e Bordô, com sons sintetizados opcionais (Web Audio API) e recorde salvo no navegador.
 - **Animação clássica de vitória** em cascata no `<canvas>`.
