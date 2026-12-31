@@ -112,6 +112,7 @@ body {
 .topbar {
   position: relative;
   z-index: 20;
+  padding-top: env(safe-area-inset-top, 0px);
   background: var(--topbar-bg);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -326,8 +327,26 @@ body {
   z-index: 5;
   width: 100%;
   text-align: center;
-  padding: 4px 12px 10px;
+  padding: 4px 12px calc(10px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
+}
+
+.btn-install {
+  background: hsla(152, 54%, 34%, 0.42);
+  border-color: hsla(44, 72%, 68%, 0.42);
+  color: #fff8e2;
+}
+
+.btn-install:hover:not(:disabled) {
+  background: hsla(152, 54%, 40%, 0.58);
+  border-color: hsla(44, 78%, 74%, 0.65);
+}
+
+.install-steps {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .app-version {
@@ -596,33 +615,33 @@ body[data-handedness="left"] .waste-pile {
 .card-rank {
   font-family: var(--font-sans);
   font-weight: 800;
-  font-size: clamp(1.05rem, 2.25vw, 1.65rem);
-  line-height: 0.9;
-  letter-spacing: -0.05em;
+  font-size: clamp(1.3rem, 2.85vw, 2.15rem);
+  line-height: 0.88;
+  letter-spacing: -0.055em;
 }
 
 .card-corner.bottom-right .card-rank {
-  font-size: clamp(0.92rem, 1.8vw, 1.32rem);
+  font-size: clamp(1.05rem, 2.1vw, 1.55rem);
 }
 
 .card-suit-sm {
-  font-size: clamp(1.02rem, 1.9vw, 1.42rem);
-  line-height: 0.9;
+  font-size: clamp(1.2rem, 2.35vw, 1.75rem);
+  line-height: 0.88;
   margin-top: 2px;
 }
 
 .card-corner.bottom-right .card-suit-sm {
-  font-size: clamp(0.88rem, 1.55vw, 1.18rem);
+  font-size: clamp(0.95rem, 1.8vw, 1.35rem);
 }
 
 /* Top bar compact header visible when stacked in tableau */
 .card-top-strip {
   position: absolute;
-  top: clamp(2px, 0.35vw, 5px);
-  right: clamp(4px, 0.55vw, 7px);
-  font-size: clamp(1.18rem, 2.3vw, 1.72rem);
-  line-height: 0.9;
-  opacity: 0.95;
+  top: clamp(2px, 0.32vw, 4px);
+  right: clamp(4px, 0.52vw, 7px);
+  font-size: clamp(1.4rem, 2.85vw, 2.15rem);
+  line-height: 0.88;
+  opacity: 0.96;
   pointer-events: none;
   z-index: 2;
 }
@@ -630,7 +649,7 @@ body[data-handedness="left"] .waste-pile {
 /* Card Center Artwork */
 .card-center {
   position: absolute;
-  inset: 28% 18% 24% 18%;
+  inset: 31% 16% 24% 16%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -638,13 +657,13 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .card-center-suit {
-  font-size: clamp(2rem, 4.4vw, 3.45rem);
+  font-size: clamp(2.4rem, 5.2vw, 4.1rem);
   line-height: 1;
-  opacity: 0.94;
+  opacity: 0.95;
 }
 
 .card-center-suit.ace-spades-suit {
-  font-size: clamp(2.4rem, 5.2vw, 4rem);
+  font-size: clamp(2.8rem, 6vw, 4.7rem);
   filter: drop-shadow(0 1px 0 rgba(197, 156, 66, 0.45));
 }
 
@@ -663,8 +682,8 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .card-court-frame svg {
-  width: 80%;
-  height: 80%;
+  width: 84%;
+  height: 84%;
 }
 
 .card-mobile-suit {
@@ -680,7 +699,7 @@ body[data-handedness="left"] .waste-pile {
 
 .pip {
   position: absolute;
-  font-size: clamp(0.84rem, 1.75vw, 1.36rem);
+  font-size: clamp(1rem, 2.1vw, 1.65rem);
   line-height: 1;
   transform: translate(-50%, -50%);
 }
@@ -1099,7 +1118,7 @@ kbd {
 
   .card-corner.top-left {
     top: 2px;
-    left: 3px;
+    left: 2.5px;
   }
 
   .card-corner.bottom-right {
@@ -1107,22 +1126,29 @@ kbd {
   }
 
   .card-rank {
-    font-size: clamp(0.95rem, 4vw, 1.32rem);
+    font-size: clamp(1.2rem, 5.2vw, 1.65rem);
+    line-height: 0.9;
+    letter-spacing: -0.06em;
   }
 
   .card-suit-sm {
-    font-size: clamp(0.88rem, 3.6vw, 1.2rem);
-    margin-top: 1px;
+    display: none;
   }
 
   .card-top-strip {
     top: 2px;
-    right: 3px;
-    font-size: clamp(1rem, 4.2vw, 1.36rem);
+    right: 2.5px;
+    font-size: clamp(1.22rem, 5.2vw, 1.65rem);
+    line-height: 0.9;
   }
 
   .card-center {
-    inset: 34% 8% 8% 8%;
+    inset: 35% 4% 4% 4%;
+  }
+
+  .card-court-frame svg {
+    width: 92%;
+    height: 92%;
   }
 
   .pip-grid {
@@ -1134,11 +1160,11 @@ kbd {
   }
 
   .card-center-suit {
-    font-size: clamp(1.65rem, 7.2vw, 2.5rem);
+    font-size: clamp(2.15rem, 9.6vw, 3.2rem);
   }
 
   .card-center-suit.ace-spades-suit {
-    font-size: clamp(1.85rem, 7.8vw, 2.75rem);
+    font-size: clamp(2.4rem, 10.5vw, 3.5rem);
   }
 
   .toast {

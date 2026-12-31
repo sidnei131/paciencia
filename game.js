@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.3.4';
+  const GAME_VERSION = '1.4.0';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -893,6 +893,9 @@
         btnDraw3: document.getElementById('btn-draw-3'),
         btnHandedness: document.getElementById('btn-handedness'),
         handednessLabel: document.getElementById('handedness-label'),
+        btnInstall: document.getElementById('btn-install'),
+        installModal: document.getElementById('install-modal'),
+        btnCloseInstall: document.getElementById('btn-close-install'),
         btnTheme: document.getElementById('btn-theme'),
         btnSound: document.getElementById('btn-sound'),
         btnRules: document.getElementById('btn-rules'),
@@ -938,15 +941,17 @@
       this.scoredWasteCards = new Set();
       this.scoredFlippedCards = new Set();
 
-      // Interaction State
+      // Interaction & PWA State
       this.selected = null; // { pileType, pileIndex, cardIndex }
       this.drag = null;
       this.lastTap = { cardId: null, time: 0 };
       this.toastTimer = null;
       this.hintTimer = null;
+      this.deferredInstallPrompt = null;
 
       this.applyPreferencesToUI();
       this.bindEvents();
+      this.setupPWAInstall();
       this.newGame();
     }
 
@@ -1541,15 +1546,15 @@
 
       const isMobile = window.innerWidth <= 640;
       let downStep = Math.round(cardH * (isMobile ? 0.08 : 0.11));
-      let upStep = Math.round(cardH * (isMobile ? 0.24 : 0.27));
+      let upStep = Math.round(cardH * (isMobile ? 0.28 : 0.3));
       downStep = isMobile ? Math.max(4, Math.min(9, downStep)) : Math.max(7, Math.min(16, downStep));
-      upStep = isMobile ? Math.max(17, Math.min(24, upStep)) : Math.max(22, Math.min(40, upStep));
+      upStep = isMobile ? Math.max(20, Math.min(27, upStep)) : Math.max(26, Math.min(46, upStep));
 
       const neededH = cardH + faceDownCount * downStep + faceUpCount * upStep;
       if (neededH > availableH && faceUpCount > 0) {
         const excess = neededH - availableH;
         const shrink = excess / (faceUpCount + faceDownCount * 0.45);
-        upStep = Math.max(isMobile ? 14 : 16, Math.floor(upStep - shrink));
+        upStep = Math.max(isMobile ? 16 : 20, Math.floor(upStep - shrink));
         downStep = Math.max(isMobile ? 4 : 5, Math.floor(downStep - shrink * 0.45));
       }
 
@@ -2035,12 +2040,25 @@
         }
       });
 
+      // Install Modal close handlers
+      if (this.dom.btnCloseInstall && this.dom.installModal) {
+        this.dom.btnCloseInstall.addEventListener('click', () => {
+          this.dom.installModal.classList.add('hidden');
+        });
+        this.dom.installModal.addEventListener('click', (e) => {
+          if (e.target === this.dom.installModal) {
+            this.dom.installModal.classList.add('hidden');
+          }
+        });
+      }
+
       // Global Keyboard Shortcuts
       window.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
         if (e.key === 'Escape') {
           this.dom.rulesModal.classList.add('hidden');
+          if (this.dom.installModal) this.dom.installModal.classList.add('hidden');
           if (this.selected) {
             this.selected = null;
             this.render();
@@ -2048,7 +2066,12 @@
           return;
         }
 
-        if (!this.dom.rulesModal.classList.contains('hidden')) return;
+        if (
+          !this.dom.rulesModal.classList.contains('hidden') ||
+          (this.dom.installModal && !this.dom.installModal.classList.contains('hidden'))
+        ) {
+          return;
+        }
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -2078,10 +2101,70 @@
         resizeRaf = requestAnimationFrame(() => this.render());
       });
     }
+
+    setupPWAInstall() {
+      const btn = this.dom.btnInstall;
+      if (!btn) return;
+
+      const isStandalone =
+        (typeof window.matchMedia === 'function' &&
+          window.matchMedia('(display-mode: standalone)').matches) ||
+        (typeof navigator !== 'undefined' && navigator.standalone === true);
+
+      if (isStandalone) return;
+
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+      const platform = typeof navigator !== 'undefined' ? navigator.platform || '' : '';
+      const maxTouch = typeof navigator !== 'undefined' ? navigator.maxTouchPoints || 0 : 0;
+      const isIOS = /iPad|iPhone|iPod/i.test(ua) || (platform === 'MacIntel' && maxTouch > 1);
+
+      if (isIOS) {
+        btn.classList.remove('hidden');
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        this.deferredInstallPrompt = e;
+        btn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        this.deferredInstallPrompt = null;
+        btn.classList.add('hidden');
+        this.showToast('Aplicativo instalado com sucesso!');
+      });
+
+      btn.addEventListener('click', async () => {
+        if (this.deferredInstallPrompt) {
+          this.deferredInstallPrompt.prompt();
+          try {
+            const choice = await this.deferredInstallPrompt.userChoice;
+            if (choice && choice.outcome === 'accepted') {
+              btn.classList.add('hidden');
+            }
+          } catch (_) {
+            // Ignore prompt errors
+          }
+          this.deferredInstallPrompt = null;
+        } else if (this.dom.installModal) {
+          this.dom.installModal.classList.remove('hidden');
+        }
+      });
+    }
+  }
+
+  // Register Service Worker for Android/iOS PWA installability & offline play
+  function registerServiceWorker() {
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+      });
+    }
   }
 
   // Boot game once DOM is ready
   window.addEventListener('DOMContentLoaded', () => {
     window.__pacienciaGame = new SolitaireGame();
+    registerServiceWorker();
   });
 })();
