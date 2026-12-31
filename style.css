@@ -294,6 +294,7 @@ body {
   height: 34px;
 }
 
+.history-btns,
 .utility-btns {
   display: inline-flex;
   gap: 6px;

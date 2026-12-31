@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.4.0';
+  const GAME_VERSION = '1.4.1';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -887,6 +887,7 @@
         tableaus: Array.from({ length: 7 }, (_, i) => document.getElementById(`tableau-${i}`)),
         dragLayer: document.getElementById('drag-layer'),
         btnUndo: document.getElementById('btn-undo'),
+        btnRedo: document.getElementById('btn-redo'),
         btnHint: document.getElementById('btn-hint'),
         btnNewGame: document.getElementById('btn-new-game'),
         btnDraw1: document.getElementById('btn-draw-1'),
@@ -929,6 +930,7 @@
       this.foundations = [[], [], [], []];
       this.tableaus = [[], [], [], [], [], [], []];
       this.history = [];
+      this.redoHistory = [];
       this.score = 0;
       this.moves = 0;
       this.elapsedSeconds = 0;
@@ -991,6 +993,7 @@
       this.foundations = [[], [], [], []];
       this.tableaus = [[], [], [], [], [], [], []];
       this.history = [];
+      this.redoHistory = [];
       this.score = 0;
       this.moves = 0;
       this.elapsedSeconds = 0;
@@ -1054,7 +1057,10 @@
       this.dom.score.textContent = String(this.score);
       this.dom.moves.textContent = String(this.moves);
       this.dom.timer.textContent = this.formatTime(this.elapsedSeconds);
-      this.dom.btnUndo.disabled = this.history.length === 0 || this.autoCompleting;
+      this.dom.btnUndo.disabled = this.history.length === 0 || this.autoCompleting || this.hasWon;
+      if (this.dom.btnRedo) {
+        this.dom.btnRedo.disabled = this.redoHistory.length === 0 || this.autoCompleting || this.hasWon;
+      }
     }
 
     showToast(message, duration = 2200) {
@@ -1067,15 +1073,15 @@
     }
 
     // ------------------------------------------------------------------------
-    // History / Undo
+    // History / Undo & Redo
     // ------------------------------------------------------------------------
 
     cloneCards(list) {
       return list.map((c) => ({ ...c }));
     }
 
-    saveSnapshot() {
-      this.history.push({
+    captureSnapshot() {
+      return {
         stock: this.cloneCards(this.stock),
         waste: this.cloneCards(this.waste),
         foundations: this.foundations.map((f) => this.cloneCards(f)),
@@ -1085,12 +1091,10 @@
         scoredFoundationCards: new Set(this.scoredFoundationCards),
         scoredWasteCards: new Set(this.scoredWasteCards),
         scoredFlippedCards: new Set(this.scoredFlippedCards),
-      });
+      };
     }
 
-    undo() {
-      if (this.history.length === 0 || this.autoCompleting || this.hasWon) return;
-      const snap = this.history.pop();
+    restoreSnapshot(snap) {
       this.stock = snap.stock;
       this.waste = snap.waste;
       this.foundations = snap.foundations;
@@ -1102,8 +1106,31 @@
       this.scoredFlippedCards = new Set(snap.scoredFlippedCards);
       this.selected = null;
       this.recentlyFlippedIds.clear();
+    }
+
+    saveSnapshot() {
+      this.history.push(this.captureSnapshot());
+      this.redoHistory = [];
+    }
+
+    undo() {
+      if (this.history.length === 0 || this.autoCompleting || this.hasWon) return;
+      this.redoHistory.push(this.captureSnapshot());
+      const snap = this.history.pop();
+      this.restoreSnapshot(snap);
       this.sound.playFlip();
       this.render();
+      this.checkPostMoveState();
+    }
+
+    redo() {
+      if (this.redoHistory.length === 0 || this.autoCompleting || this.hasWon) return;
+      this.history.push(this.captureSnapshot());
+      const snap = this.redoHistory.pop();
+      this.restoreSnapshot(snap);
+      this.sound.playFlip();
+      this.render();
+      this.checkPostMoveState();
     }
 
     // ------------------------------------------------------------------------
@@ -1978,6 +2005,9 @@
 
       // Topbar Buttons
       this.dom.btnUndo.addEventListener('click', () => this.undo());
+      if (this.dom.btnRedo) {
+        this.dom.btnRedo.addEventListener('click', () => this.redo());
+      }
       this.dom.btnHint.addEventListener('click', () => this.showHint());
       this.dom.btnNewGame.addEventListener('click', () => this.newGame());
       this.dom.btnPlayAgain.addEventListener('click', () => this.newGame());
@@ -2075,12 +2105,19 @@
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
-          this.undo();
+          if (e.shiftKey) this.redo();
+          else this.undo();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          this.redo();
         } else if (!e.ctrlKey && !e.metaKey && !e.altKey) {
           const key = e.key.toLowerCase();
           if (key === 'z') {
             e.preventDefault();
             this.undo();
+          } else if (key === 'y') {
+            e.preventDefault();
+            this.redo();
           } else if (key === 'h') {
             e.preventDefault();
             this.showHint();
