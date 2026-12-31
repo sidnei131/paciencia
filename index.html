@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Paciência — Klondike Clássico</title>
+  <meta name="description" content="Jogue Paciência (Klondike Solitaire) clássico diretamente no navegador. Mesa de feltro realista, arrastar e soltar fluido, modos Virar 1 e Virar 3, desfazer ilimitado, dicas inteligentes e placar salvo." />
+  <meta name="theme-color" content="#0f3d28" />
+  <meta property="og:title" content="Paciência — Klondike Clássico" />
+  <meta property="og:description" content="Jogo clássico de baralho Paciência (Klondike) feito em HTML, CSS e JavaScript." />
+  <meta property="og:type" content="website" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f3d28'/%3E%3Crect x='12' y='8' width='40' height='48' rx='6' fill='%23fcfbf7' stroke='%23d4af37' stroke-width='2'/%3E%3Cpath d='M32 19 C32 19 20 29 20 35.5 C20 39.5 23.2 42 26.5 42 C28.8 42 30.6 40.7 31.4 39 C31.1 42.2 29.8 44.5 28 46 H36 C34.2 44.5 32.9 42.2 32.6 39 C33.4 40.7 35.2 42 37.5 42 C40.8 42 44 39.5 44 35.5 C44 29 32 19 32 19 Z' fill='%23181c24'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-theme="emerald">
+  <div class="table-felt-texture" aria-hidden="true"></div>
+
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-suit" aria-hidden="true">♠</span>
+        <h1 class="brand-title">Paciência</h1>
+      </div>
+
+      <section class="hud" aria-label="Estatísticas da partida">
+        <div class="hud-item">
+          <span class="hud-label">Pontos</span>
+          <span class="hud-value" id="score-value">0</span>
+        </div>
+        <div class="hud-divider" aria-hidden="true"></div>
+        <div class="hud-item">
+          <span class="hud-label">Jogadas</span>
+          <span class="hud-value" id="moves-value">0</span>
+        </div>
+        <div class="hud-divider" aria-hidden="true"></div>
+        <div class="hud-item">
+          <span class="hud-label">Tempo</span>
+          <span class="hud-value" id="timer-value">00:00</span>
+        </div>
+      </section>
+
+      <nav class="controls" aria-label="Controles do jogo">
+        <div class="draw-toggle" role="group" aria-label="Modo de compra">
+          <button type="button" class="toggle-btn active" id="btn-draw-1" data-draw="1" title="Comprar 1 carta por vez">
+            1 Carta
+          </button>
+          <button type="button" class="toggle-btn" id="btn-draw-3" data-draw="3" title="Comprar 3 cartas por vez">
+            3 Cartas
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-icon-text" id="btn-undo" title="Desfazer última jogada (Ctrl+Z)" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
+          </svg>
+          <span class="btn-label">Desfazer</span>
+        </button>
+
+        <button type="button" class="btn btn-icon-text" id="btn-hint" title="Mostrar dica de jogada (H)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+            <path d="M9 18h6" />
+            <path d="M10 22h4" />
+          </svg>
+          <span class="btn-label">Dica</span>
+        </button>
+
+        <button type="button" class="btn btn-primary" id="btn-new-game" title="Iniciar nova partida (N)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+          </svg>
+          <span>Novo Jogo</span>
+        </button>
+
+        <div class="utility-btns">
+          <button type="button" class="btn btn-icon" id="btn-theme" title="Alternar cor da mesa" aria-label="Alternar cor da mesa">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" />
+            </svg>
+          </button>
+
+          <button type="button" class="btn btn-icon" id="btn-sound" title="Ativar/Desativar sons" aria-label="Ativar ou desativar sons" aria-pressed="true">
+            <svg class="icon-sound-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+            </svg>
+            <svg class="icon-sound-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+              <line x1="23" y1="9" x2="17" y2="15" />
+              <line x1="17" y1="9" x2="23" y2="15" />
+            </svg>
+          </button>
+
+          <button type="button" class="btn btn-icon" id="btn-rules" title="Regras e atalhos" aria-label="Abrir regras e atalhos">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="board-stage" id="board-stage">
+    <div class="board" id="game-board" role="application" aria-label="Mesa de Paciência Klondike">
+      <!-- Top Row: Stock, Waste, Spacer, 4 Foundations -->
+      <div class="top-row">
+        <div class="stock-waste-group">
+          <div class="pile stock-pile" id="stock-pile" data-pile-type="stock" tabindex="0" role="button" aria-label="Monte de compra">
+            <div class="slot-marker stock-marker" aria-hidden="true">
+              <svg viewBox="0 0 32 32" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M24 16a8 8 0 1 1-2.34-5.66L24 12.5" />
+                <path d="M24 7v5.5h-5.5" />
+              </svg>
+            </div>
+          </div>
+
+          <div class="pile waste-pile" id="waste-pile" data-pile-type="waste" aria-label="Pilha de descarte">
+            <div class="slot-marker" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <div class="top-spacer" aria-hidden="true"></div>
+
+        <div class="foundations-group" aria-label="Fundações">
+          <div class="pile foundation-pile" id="foundation-0" data-pile-type="foundation" data-pile-index="0" aria-label="Fundação 1">
+            <div class="slot-marker foundation-marker" aria-hidden="true">♠</div>
+          </div>
+          <div class="pile foundation-pile" id="foundation-1" data-pile-type="foundation" data-pile-index="1" aria-label="Fundação 2">
+            <div class="slot-marker foundation-marker red-marker" aria-hidden="true">♥</div>
+          </div>
+          <div class="pile foundation-pile" id="foundation-2" data-pile-type="foundation" data-pile-index="2" aria-label="Fundação 3">
+            <div class="slot-marker foundation-marker" aria-hidden="true">♣</div>
+          </div>
+          <div class="pile foundation-pile" id="foundation-3" data-pile-type="foundation" data-pile-index="3" aria-label="Fundação 4">
+            <div class="slot-marker foundation-marker red-marker" aria-hidden="true">♦</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tableau: 7 Columns -->
+      <div class="tableau-row" id="tableau-row" aria-label="Colunas do tabuleiro">
+        <div class="pile tableau-pile" id="tableau-0" data-pile-type="tableau" data-pile-index="0" aria-label="Coluna 1">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-1" data-pile-type="tableau" data-pile-index="1" aria-label="Coluna 2">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-2" data-pile-type="tableau" data-pile-index="2" aria-label="Coluna 3">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-3" data-pile-type="tableau" data-pile-index="3" aria-label="Coluna 4">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-4" data-pile-type="tableau" data-pile-index="4" aria-label="Coluna 5">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-5" data-pile-type="tableau" data-pile-index="5" aria-label="Coluna 6">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+        <div class="pile tableau-pile" id="tableau-6" data-pile-type="tableau" data-pile-index="6" aria-label="Coluna 7">
+          <div class="slot-marker tableau-marker" aria-hidden="true">K</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Floating Auto-Complete Banner -->
+    <button type="button" class="autocomplete-btn hidden" id="btn-autocomplete">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z" />
+      </svg>
+      <span>Completar Automaticamente</span>
+    </button>
+
+    <!-- Subtle Status Toast -->
+    <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+  </main>
+
+  <!-- Drag Layer for smooth pointer dragging -->
+  <div class="drag-layer" id="drag-layer" aria-hidden="true"></div>
+
+  <!-- Victory Cascade Canvas -->
+  <canvas class="victory-canvas hidden" id="victory-canvas" aria-hidden="true"></canvas>
+
+  <!-- Victory Modal -->
+  <div class="modal-backdrop hidden" id="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="modal-card victory-card">
+      <div class="victory-emblem" aria-hidden="true">
+        <span>♠</span><span class="red">♥</span><span>♣</span><span class="red">♦</span>
+      </div>
+      <h2 id="victory-title">Vitória!</h2>
+      <p class="modal-subtitle">Todas as 52 cartas foram organizadas nas fundações.</p>
+
+      <div class="victory-stats">
+        <div class="stat-box">
+          <span class="stat-label">Pontuação</span>
+          <strong class="stat-value" id="win-score">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Tempo</span>
+          <strong class="stat-value" id="win-time">00:00</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Jogadas</span>
+          <strong class="stat-value" id="win-moves">0</strong>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Recorde</span>
+          <strong class="stat-value" id="win-best">0</strong>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary btn-lg" id="btn-play-again">Jogar Novamente</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules & Shortcuts Modal -->
+  <div class="modal-backdrop hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="modal-card rules-card">
+      <div class="modal-header">
+        <h2 id="rules-title">Como Jogar Paciência</h2>
+        <button type="button" class="btn-close" id="btn-close-rules" aria-label="Fechar">✕</button>
+      </div>
+      <div class="rules-body">
+        <div class="rule-block">
+          <h3>Objetivo</h3>
+          <p>Mover todas as 52 cartas para as quatro <strong>fundações</strong> no topo direito, ordenadas do <strong>Ás (A) ao Rei (K)</strong> separadas por naipe.</p>
+        </div>
+        <div class="rule-block">
+          <h3>Colunas do Tabuleiro</h3>
+          <p>Empilhe cartas em ordem <strong>decrescente</strong> (K → Q → J → 10 ... → A) alternando as cores (vermelho sobre preto e preto sobre vermelho). Colunas vazias aceitam apenas <strong>Reis (K)</strong> ou sequências iniciadas por um Rei.</p>
+        </div>
+        <div class="rule-block">
+          <h3>Controles</h3>
+          <ul>
+            <li><strong>Arrastar e soltar:</strong> mova cartas ou sequências inteiras entre colunas e fundações.</li>
+            <li><strong>Clique duplo:</strong> envia rapidamente a carta para a fundação (ou melhor jogada válida).</li>
+            <li><strong>Clique simples:</strong> seleciona a carta e, ao clicar no destino, realiza o movimento.</li>
+          </ul>
+        </div>
+        <div class="rule-block">
+          <h3>Atalhos de Teclado</h3>
+          <div class="shortcuts-grid">
+            <span><kbd>Espaço</kbd> Comprar carta</span>
+            <span><kbd>Ctrl+Z</kbd> / <kbd>Z</kbd> Desfazer</span>
+            <span><kbd>H</kbd> Mostrar dica</span>
+            <span><kbd>N</kbd> Novo jogo</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

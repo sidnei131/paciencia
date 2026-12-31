@@ -1,0 +1,1050 @@
+/* ==========================================================================
+   Paciência — Klondike Clássico
+   Design System & Table Styling (Vanilla CSS)
+   ========================================================================== */
+
+:root {
+  /* Table Palette (Emerald Felt Default) */
+  --felt-center: hsl(152, 52%, 20%);
+  --felt-mid: hsl(153, 56%, 15%);
+  --felt-edge: hsl(155, 64%, 9%);
+  --topbar-bg: hsla(155, 58%, 8%, 0.78);
+  --topbar-border: hsla(43, 52%, 70%, 0.16);
+
+  /* Gold & Surface Tokens */
+  --gold: hsl(42, 62%, 62%);
+  --gold-bright: hsl(44, 78%, 72%);
+  --gold-dim: hsla(42, 54%, 64%, 0.28);
+  --slot-bg: hsla(0, 0%, 0%, 0.17);
+  --slot-border: hsla(42, 48%, 74%, 0.26);
+
+  /* Card Palette */
+  --card-bg: #fcfbf7;
+  --card-bg-edge: #f3efe4;
+  --card-border: #d9d2c3;
+  --card-red: #c51d34;
+  --card-black: #181c24;
+  --card-back-primary: #8b1c2e;
+  --card-back-secondary: #681220;
+  --card-back-accent: #e5c687;
+
+  /* Typography */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Card Geometry (fluidly scaled to viewport) */
+  --board-gap: clamp(6px, 1.35vw, 18px);
+  --card-w: min(116px, calc((min(1080px, 96vw) - 6 * var(--board-gap)) / 7));
+  --card-h: calc(var(--card-w) * 1.4);
+  --card-radius: clamp(6px, 0.9vw, 11px);
+
+  /* Shadows */
+  --shadow-card: 0 2px 5px rgba(0, 0, 0, 0.26), 0 1px 1px rgba(0, 0, 0, 0.18);
+  --shadow-card-lift: 0 10px 22px rgba(0, 0, 0, 0.36), 0 3px 6px rgba(0, 0, 0, 0.22);
+  --shadow-card-drag: 0 20px 36px rgba(0, 0, 0, 0.48), 0 6px 12px rgba(0, 0, 0, 0.28);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Alternate Table Themes */
+body[data-theme="navy"] {
+  --felt-center: hsl(214, 48%, 21%);
+  --felt-mid: hsl(216, 52%, 15%);
+  --felt-edge: hsl(218, 58%, 9%);
+  --topbar-bg: hsla(218, 54%, 8%, 0.8);
+  --card-back-primary: #1b365d;
+  --card-back-secondary: #10233f;
+}
+
+body[data-theme="burgundy"] {
+  --felt-center: hsl(348, 44%, 21%);
+  --felt-mid: hsl(349, 48%, 15%);
+  --felt-edge: hsl(351, 56%, 9%);
+  --topbar-bg: hsla(351, 52%, 8%, 0.8);
+  --card-back-primary: #193b2d;
+  --card-back-secondary: #0f261c;
+}
+
+/* Reset & Base */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow-x: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #f4f1e8;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 24%, var(--felt-center) 0%, var(--felt-mid) 56%, var(--felt-edge) 100%);
+  background-attachment: fixed;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Subtle woven felt grain texture */
+.table-felt-texture {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.055;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ==========================================================================
+   Top Bar & HUD
+   ========================================================================== */
+
+.topbar {
+  position: relative;
+  z-index: 20;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--topbar-border);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.24);
+}
+
+.topbar-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.brand-suit {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #fcfbf7, #eae3d2);
+  color: var(--card-black);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), inset 0 1px 0 #ffffff;
+}
+
+.brand-title {
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: #faf6eb;
+  line-height: 1;
+}
+
+/* HUD Metrics */
+.hud {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 5px 14px;
+  background: rgba(0, 0, 0, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+}
+
+.hud-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 52px;
+}
+
+.hud-label {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: rgba(244, 241, 232, 0.62);
+  line-height: 1.1;
+}
+
+.hud-value {
+  font-size: 0.98rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fffcf4;
+  line-height: 1.25;
+}
+
+.hud-divider {
+  width: 1px;
+  height: 24px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* Controls */
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.draw-toggle {
+  display: inline-flex;
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.toggle-btn {
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: rgba(244, 241, 232, 0.7);
+  background: transparent;
+  border: none;
+  padding: 5px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.toggle-btn:hover {
+  color: #ffffff;
+}
+
+.toggle-btn.active {
+  background: rgba(255, 255, 255, 0.15);
+  color: #fffdf7;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.btn {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #f4f1e8;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 8px;
+  padding: 7px 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: linear-gradient(180deg, hsl(42, 68%, 62%), hsl(39, 64%, 50%));
+  border-color: hsl(44, 72%, 70%);
+  color: #1a1508;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, hsl(43, 74%, 67%), hsl(40, 68%, 54%));
+  border-color: hsl(45, 80%, 78%);
+}
+
+.btn-lg {
+  font-size: 0.95rem;
+  padding: 11px 24px;
+  border-radius: 10px;
+}
+
+.btn-icon {
+  padding: 7px;
+  width: 34px;
+  height: 34px;
+}
+
+.utility-btns {
+  display: inline-flex;
+  gap: 6px;
+}
+
+#btn-sound[aria-pressed="true"] .icon-sound-off {
+  display: none;
+}
+
+#btn-sound[aria-pressed="false"] .icon-sound-on {
+  display: none;
+}
+
+/* ==========================================================================
+   Game Board Stage & Piles
+   ========================================================================== */
+
+.board-stage {
+  position: relative;
+  z-index: 5;
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: clamp(14px, 2.4vh, 26px) 12px 32px;
+}
+
+.board {
+  width: calc(7 * var(--card-w) + 6 * var(--board-gap));
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(16px, 2.8vh, 28px);
+}
+
+.top-row {
+  display: grid;
+  grid-template-columns: repeat(7, var(--card-w));
+  gap: var(--board-gap);
+  align-items: start;
+}
+
+.stock-waste-group {
+  grid-column: 1 / span 2;
+  display: grid;
+  grid-template-columns: var(--card-w) var(--card-w);
+  gap: var(--board-gap);
+}
+
+.top-spacer {
+  grid-column: 3 / span 1;
+}
+
+.foundations-group {
+  grid-column: 4 / span 4;
+  display: grid;
+  grid-template-columns: repeat(4, var(--card-w));
+  gap: var(--board-gap);
+}
+
+.tableau-row {
+  display: grid;
+  grid-template-columns: repeat(7, var(--card-w));
+  gap: var(--board-gap);
+  align-items: start;
+  min-height: calc(var(--card-h) * 2.5);
+}
+
+/* Base Pile Slot */
+.pile {
+  position: relative;
+  width: var(--card-w);
+  min-height: var(--card-h);
+  border-radius: var(--card-radius);
+  transition: box-shadow 0.18s ease;
+}
+
+.slot-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: var(--card-radius);
+  background: var(--slot-bg);
+  border: 1.5px solid var(--slot-border);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: hsla(43, 45%, 80%, 0.34);
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 2.8vw, 2.2rem);
+  pointer-events: none;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+}
+
+.stock-pile {
+  cursor: pointer;
+}
+
+.stock-pile:hover .stock-marker {
+  border-color: hsla(43, 62%, 72%, 0.52);
+  color: hsla(43, 62%, 82%, 0.68);
+}
+
+.stock-pile:focus-visible {
+  outline: 2px solid var(--gold-bright);
+  outline-offset: 3px;
+}
+
+.foundation-marker.red-marker {
+  color: hsla(352, 65%, 64%, 0.35);
+}
+
+.tableau-marker {
+  font-size: clamp(1.1rem, 2.2vw, 1.75rem);
+  font-weight: 600;
+  border-style: dashed;
+  border-color: hsla(42, 42%, 76%, 0.2);
+}
+
+/* Drop target & Hint highlights */
+.pile.drop-hover > .slot-marker,
+.pile.drop-hover .card:last-child {
+  box-shadow: 0 0 0 2.5px var(--gold-bright), 0 0 18px hsla(44, 82%, 64%, 0.45);
+}
+
+.pile.hint-target > .slot-marker,
+.pile.hint-target > .card:last-child {
+  animation: hintPulse 0.9s ease-in-out 2;
+}
+
+/* ==========================================================================
+   Playing Cards
+   ========================================================================== */
+
+.card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: var(--card-radius);
+  box-shadow: var(--shadow-card);
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s ease, top 0.18s var(--ease-out), left 0.18s var(--ease-out);
+  touch-action: none;
+  will-change: transform;
+}
+
+/* Face-up Card */
+.card.face-up {
+  background: linear-gradient(160deg, var(--card-bg) 0%, var(--card-bg-edge) 100%);
+  border: 1px solid var(--card-border);
+  cursor: grab;
+  overflow: hidden;
+}
+
+.card.face-up::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: calc(var(--card-radius) - 1px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  pointer-events: none;
+}
+
+.card.face-up.red {
+  color: var(--card-red);
+}
+
+.card.face-up.black {
+  color: var(--card-black);
+}
+
+.card.face-up.playable:hover {
+  box-shadow: var(--shadow-card-lift);
+}
+
+/* Face-down Card (Classic Guilloché Back) */
+.card.face-down {
+  background: #fcfbf7;
+  border: 1px solid #d4ccbb;
+  padding: clamp(3px, 0.45vw, 5px);
+  cursor: default;
+}
+
+.stock-pile .card.face-down {
+  cursor: pointer;
+}
+
+.card-back-pattern {
+  width: 100%;
+  height: 100%;
+  border-radius: calc(var(--card-radius) - 3px);
+  background-color: var(--card-back-primary);
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.11) 0%, transparent 62%),
+    repeating-linear-gradient(45deg, rgba(229, 198, 135, 0.14) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgba(229, 198, 135, 0.14) 0 1px, transparent 1px 7px);
+  border: 1.5px solid var(--card-back-accent);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.card-back-pattern::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(229, 198, 135, 0.42);
+  border-radius: calc(var(--card-radius) - 5px);
+}
+
+.card-back-emblem {
+  width: 44%;
+  aspect-ratio: 1;
+  border: 1.5px solid rgba(229, 198, 135, 0.65);
+  transform: rotate(45deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card-back-secondary);
+  box-shadow: inset 0 0 0 2px rgba(229, 198, 135, 0.2);
+}
+
+.card-back-emblem::after {
+  content: '✦';
+  transform: rotate(-45deg);
+  color: var(--card-back-accent);
+  font-size: clamp(0.7rem, 1.5vw, 1.15rem);
+  opacity: 0.9;
+}
+
+/* Card Corner Indices */
+.card-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 0.95;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.card-corner.top-left {
+  top: clamp(3px, 0.5vw, 6px);
+  left: clamp(4px, 0.55vw, 7px);
+}
+
+.card-corner.bottom-right {
+  bottom: clamp(3px, 0.5vw, 6px);
+  right: clamp(4px, 0.55vw, 7px);
+  transform: rotate(180deg);
+}
+
+.card-rank {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(0.78rem, 1.55vw, 1.16rem);
+  letter-spacing: -0.04em;
+}
+
+.card-suit-sm {
+  font-size: clamp(0.68rem, 1.25vw, 0.95rem);
+  margin-top: 1px;
+}
+
+/* Top bar compact header visible when stacked in tableau */
+.card-top-strip {
+  position: absolute;
+  top: clamp(3px, 0.48vw, 6px);
+  right: clamp(5px, 0.6vw, 8px);
+  font-size: clamp(0.65rem, 1.2vw, 0.92rem);
+  line-height: 1;
+  opacity: 0.92;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Card Center Artwork */
+.card-center {
+  position: absolute;
+  inset: 22% 16% 22% 16%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.card-center-suit {
+  font-size: clamp(1.5rem, 3.6vw, 2.85rem);
+  line-height: 1;
+  opacity: 0.92;
+}
+
+.card-court-frame {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  border: 1px solid rgba(180, 150, 82, 0.36);
+  background: linear-gradient(145deg, rgba(197, 165, 90, 0.13), rgba(197, 165, 90, 0.03));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  position: relative;
+}
+
+.card-court-frame svg {
+  width: 76%;
+  height: 76%;
+}
+
+.card-mobile-suit {
+  display: none;
+}
+
+/* Pip Grid for 2–10 */
+.pip-grid {
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.pip {
+  position: absolute;
+  font-size: clamp(0.62rem, 1.38vw, 1.08rem);
+  line-height: 1;
+  transform: translate(-50%, -50%);
+}
+
+.pip.flip {
+  transform: translate(-50%, -50%) rotate(180deg);
+}
+
+/* Selected, Hint, Flip & Drag States */
+.card.selected {
+  box-shadow: 0 0 0 2.5px var(--gold-bright), var(--shadow-card-lift);
+  transform: translateY(-4px);
+}
+
+.card.hint-source {
+  animation: hintPulse 0.9s ease-in-out 2;
+}
+
+.card.dragging-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card.just-flipped {
+  animation: cardFlipIn 0.24s var(--ease-out);
+}
+
+@keyframes cardFlipIn {
+  0% {
+    transform: scaleX(0.15);
+    filter: brightness(0.92);
+  }
+  100% {
+    transform: scaleX(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes hintPulse {
+  0%, 100% {
+    box-shadow: var(--shadow-card);
+  }
+  50% {
+    box-shadow: 0 0 0 3px var(--gold-bright), 0 0 22px hsla(44, 88%, 65%, 0.65);
+  }
+}
+
+/* Drag Layer */
+.drag-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.drag-stack {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.drag-stack .card {
+  box-shadow: var(--shadow-card-drag);
+  transition: none;
+}
+
+/* ==========================================================================
+   Auto-Complete Button & Toast
+   ========================================================================== */
+
+.autocomplete-btn {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #1a1508;
+  background: linear-gradient(180deg, hsl(44, 82%, 68%), hsl(39, 72%, 52%));
+  border: 1px solid hsl(46, 90%, 82%);
+  border-radius: 999px;
+  padding: 11px 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.25) inset;
+  transition: transform 0.16s var(--ease-out), box-shadow 0.16s ease;
+  animation: slideUpIn 0.28s var(--ease-out);
+}
+
+.autocomplete-btn:hover {
+  transform: translateX(-50%) translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 45;
+  background: rgba(14, 24, 19, 0.92);
+  color: #faf6eb;
+  border: 1px solid var(--topbar-border);
+  border-radius: 10px;
+  padding: 10px 16px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  animation: fadeInToast 0.22s var(--ease-out);
+}
+
+@keyframes slideUpIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes fadeInToast {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
+   Victory Canvas & Modals
+   ========================================================================== */
+
+.victory-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 140;
+  pointer-events: none;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(6, 14, 10, 0.66);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  animation: fadeInBackdrop 0.22s ease;
+}
+
+@keyframes fadeInBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: linear-gradient(165deg, hsl(153, 36%, 14%), hsl(155, 42%, 10%));
+  border: 1px solid hsla(43, 56%, 68%, 0.32);
+  border-radius: 16px;
+  padding: 26px;
+  color: #f6f2e9;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56);
+}
+
+.victory-card {
+  text-align: center;
+}
+
+.victory-emblem {
+  display: inline-flex;
+  gap: 10px;
+  font-size: 1.5rem;
+  margin-bottom: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.victory-emblem .red {
+  color: #ea485c;
+}
+
+.modal-card h2 {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #fffdf7;
+  margin-bottom: 6px;
+}
+
+.modal-subtitle {
+  font-size: 0.9rem;
+  color: rgba(246, 242, 233, 0.74);
+  margin-bottom: 20px;
+}
+
+.victory-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 22px;
+}
+
+.stat-box {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stat-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(246, 242, 233, 0.6);
+}
+
+.stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-bright);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-header h2 {
+  font-size: 1.4rem;
+  margin-bottom: 0;
+}
+
+.btn-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f6f2e9;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease;
+}
+
+.btn-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.rules-card {
+  max-width: 500px;
+}
+
+.rules-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: rgba(246, 242, 233, 0.86);
+}
+
+.rule-block h3 {
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--gold-bright);
+  margin-bottom: 4px;
+}
+
+.rule-block ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shortcuts-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 6px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 5px;
+  color: #ffffff;
+  margin-right: 4px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .topbar-inner {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .btn-icon-text .btn-label {
+    display: none;
+  }
+
+  .btn-icon-text {
+    padding: 7px 9px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --board-gap: 5px;
+    --card-w: calc((100vw - 16px - 6 * var(--board-gap)) / 7);
+    --card-radius: 5px;
+  }
+
+  .board-stage {
+    padding: 10px 8px 24px;
+  }
+
+  .topbar-inner {
+    justify-content: space-between;
+  }
+
+  .brand-title {
+    font-size: 1.08rem;
+  }
+
+  .brand-suit {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
+
+  .hud {
+    order: 3;
+    width: 100%;
+    justify-content: space-around;
+    padding: 4px 10px;
+  }
+
+  .draw-toggle .toggle-btn {
+    padding: 4px 7px;
+    font-size: 0.72rem;
+  }
+
+  .btn {
+    font-size: 0.75rem;
+    padding: 6px 8px;
+  }
+
+  .btn-icon {
+    width: 30px;
+    height: 30px;
+    padding: 5px;
+  }
+
+  .card-corner.bottom-right {
+    display: none;
+  }
+
+  .card-center {
+    inset: 30% 10% 10% 10%;
+  }
+
+  .pip-grid {
+    display: none;
+  }
+
+  .card-mobile-suit {
+    display: block;
+  }
+
+  .card-center-suit {
+    font-size: clamp(1.15rem, 4.8vw, 1.8rem);
+  }
+
+  .toast {
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+    text-align: center;
+  }
+}
