@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.3.3';
+  const GAME_VERSION = '1.3.4';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -934,6 +934,9 @@
       this.hasWon = false;
       this.autoCompleting = false;
       this.recentlyFlippedIds = new Set();
+      this.scoredFoundationCards = new Set();
+      this.scoredWasteCards = new Set();
+      this.scoredFlippedCards = new Set();
 
       // Interaction State
       this.selected = null; // { pileType, pileIndex, cardIndex }
@@ -991,6 +994,9 @@
       this.autoCompleting = false;
       this.selected = null;
       this.recentlyFlippedIds.clear();
+      this.scoredFoundationCards.clear();
+      this.scoredWasteCards.clear();
+      this.scoredFlippedCards.clear();
 
       // Deal 7 tableau columns (1..7 cards, top card face-up)
       let cursor = 0;
@@ -1071,6 +1077,9 @@
         tableaus: this.tableaus.map((t) => this.cloneCards(t)),
         score: this.score,
         moves: this.moves,
+        scoredFoundationCards: new Set(this.scoredFoundationCards),
+        scoredWasteCards: new Set(this.scoredWasteCards),
+        scoredFlippedCards: new Set(this.scoredFlippedCards),
       });
     }
 
@@ -1083,6 +1092,9 @@
       this.tableaus = snap.tableaus;
       this.score = snap.score;
       this.moves = snap.moves;
+      this.scoredFoundationCards = new Set(snap.scoredFoundationCards);
+      this.scoredWasteCards = new Set(snap.scoredWasteCards);
+      this.scoredFlippedCards = new Set(snap.scoredFlippedCards);
       this.selected = null;
       this.recentlyFlippedIds.clear();
       this.sound.playFlip();
@@ -1152,13 +1164,18 @@
       const moving = srcPile.splice(source.cardIndex);
       dstPile.push(...moving);
 
-      // Scoring
-      if (targetType === 'foundation') {
-        this.score += 10;
+      // Scoring (award each scoring milestone only once per card; repeated moves only increment moves)
+      const leadCard = moving[0];
+      if (targetType === 'foundation' && source.pileType !== 'foundation') {
+        if (!this.scoredFoundationCards.has(leadCard.id)) {
+          this.scoredFoundationCards.add(leadCard.id);
+          this.score += 10;
+        }
       } else if (source.pileType === 'waste' && targetType === 'tableau') {
-        this.score += 5;
-      } else if (source.pileType === 'foundation' && targetType === 'tableau') {
-        this.score = Math.max(0, this.score - 15);
+        if (!this.scoredWasteCards.has(leadCard.id)) {
+          this.scoredWasteCards.add(leadCard.id);
+          this.score += 5;
+        }
       }
 
       // Auto-flip newly exposed tableau top card
@@ -1166,7 +1183,10 @@
         const exposed = srcPile[srcPile.length - 1];
         if (!exposed.faceUp) {
           exposed.faceUp = true;
-          this.score += 5;
+          if (!this.scoredFlippedCards.has(exposed.id)) {
+            this.scoredFlippedCards.add(exposed.id);
+            this.score += 5;
+          }
           this.recentlyFlippedIds.add(exposed.id);
         }
       }
@@ -1455,7 +1475,10 @@
 
         const card = this.tableaus[bestMove.t].pop();
         this.foundations[bestMove.f].push(card);
-        this.score += 10;
+        if (!this.scoredFoundationCards.has(card.id)) {
+          this.scoredFoundationCards.add(card.id);
+          this.score += 10;
+        }
         this.moves += 1;
         this.sound.playFoundation(card.rank);
         this.render();
