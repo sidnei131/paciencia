@@ -606,22 +606,23 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .card-suit-sm {
-  font-size: clamp(0.8rem, 1.45vw, 1.12rem);
+  font-size: clamp(1.02rem, 1.9vw, 1.42rem);
+  line-height: 0.9;
   margin-top: 2px;
 }
 
 .card-corner.bottom-right .card-suit-sm {
-  font-size: clamp(0.72rem, 1.25vw, 0.95rem);
+  font-size: clamp(0.88rem, 1.55vw, 1.18rem);
 }
 
 /* Top bar compact header visible when stacked in tableau */
 .card-top-strip {
   position: absolute;
-  top: clamp(3px, 0.42vw, 6px);
-  right: clamp(5px, 0.6vw, 8px);
-  font-size: clamp(0.95rem, 1.85vw, 1.38rem);
-  line-height: 0.95;
-  opacity: 0.94;
+  top: clamp(2px, 0.35vw, 5px);
+  right: clamp(4px, 0.55vw, 7px);
+  font-size: clamp(1.18rem, 2.3vw, 1.72rem);
+  line-height: 0.9;
+  opacity: 0.95;
   pointer-events: none;
   z-index: 2;
 }
@@ -629,7 +630,7 @@ body[data-handedness="left"] .waste-pile {
 /* Card Center Artwork */
 .card-center {
   position: absolute;
-  inset: 27% 18% 24% 18%;
+  inset: 28% 18% 24% 18%;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -637,9 +638,14 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .card-center-suit {
-  font-size: clamp(1.5rem, 3.6vw, 2.85rem);
+  font-size: clamp(2rem, 4.4vw, 3.45rem);
   line-height: 1;
-  opacity: 0.92;
+  opacity: 0.94;
+}
+
+.card-center-suit.ace-spades-suit {
+  font-size: clamp(2.4rem, 5.2vw, 4rem);
+  filter: drop-shadow(0 1px 0 rgba(197, 156, 66, 0.45));
 }
 
 .card-court-frame {
@@ -657,8 +663,8 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .card-court-frame svg {
-  width: 76%;
-  height: 76%;
+  width: 80%;
+  height: 80%;
 }
 
 .card-mobile-suit {
@@ -674,7 +680,7 @@ body[data-handedness="left"] .waste-pile {
 
 .pip {
   position: absolute;
-  font-size: clamp(0.62rem, 1.38vw, 1.08rem);
+  font-size: clamp(0.84rem, 1.75vw, 1.36rem);
   line-height: 1;
   transform: translate(-50%, -50%);
 }
@@ -1041,13 +1047,17 @@ kbd {
 
 @media (max-width: 640px) {
   :root {
-    --board-gap: 5px;
-    --card-w: calc((100vw - 16px - 6 * var(--board-gap)) / 7);
+    --board-gap: 2.5px;
+    --card-w: calc((100vw - 8px - 6 * var(--board-gap)) / 7);
     --card-radius: 5px;
   }
 
   .board-stage {
-    padding: 10px 8px 24px;
+    padding: 6px 4px 12px;
+  }
+
+  .board {
+    gap: 10px;
   }
 
   .topbar-inner {
@@ -1087,12 +1097,32 @@ kbd {
     padding: 5px;
   }
 
+  .card-corner.top-left {
+    top: 2px;
+    left: 3px;
+  }
+
   .card-corner.bottom-right {
     display: none;
   }
 
+  .card-rank {
+    font-size: clamp(0.95rem, 4vw, 1.32rem);
+  }
+
+  .card-suit-sm {
+    font-size: clamp(0.88rem, 3.6vw, 1.2rem);
+    margin-top: 1px;
+  }
+
+  .card-top-strip {
+    top: 2px;
+    right: 3px;
+    font-size: clamp(1rem, 4.2vw, 1.36rem);
+  }
+
   .card-center {
-    inset: 30% 10% 10% 10%;
+    inset: 34% 8% 8% 8%;
   }
 
   .pip-grid {
@@ -1104,7 +1134,11 @@ kbd {
   }
 
   .card-center-suit {
-    font-size: clamp(1.15rem, 4.8vw, 1.8rem);
+    font-size: clamp(1.65rem, 7.2vw, 2.5rem);
+  }
+
+  .card-center-suit.ace-spades-suit {
+    font-size: clamp(1.85rem, 7.8vw, 2.75rem);
   }
 
   .toast {

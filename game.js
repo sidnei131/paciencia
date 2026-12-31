@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.3.2';
+  const GAME_VERSION = '1.3.3';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -266,7 +266,7 @@
           <circle cx="18" cy="15" r="2.6" fill="#c59c42"/>
           <circle cx="32" cy="11" r="3" fill="#c59c42"/>
           <circle cx="46" cy="15" r="2.6" fill="#c59c42"/>
-          <text x="32" y="65" text-anchor="middle" font-size="22" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+          <text x="32" y="66" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
         </svg>`;
     }
     if (rank === 12) {
@@ -279,7 +279,7 @@
           <circle cx="22" cy="21" r="2.2" fill="#c59c42"/>
           <circle cx="42" cy="21" r="2.2" fill="#c59c42"/>
           <rect x="15" y="38" width="34" height="5" rx="2.5" fill="currentColor" opacity="0.7"/>
-          <text x="32" y="65" text-anchor="middle" font-size="22" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+          <text x="32" y="66" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
         </svg>`;
     }
     // Jack Heraldic Shield Emblem
@@ -287,7 +287,7 @@
       <svg viewBox="0 0 64 76" aria-hidden="true">
         <path d="M17 16 H47 V34 C47 45 39 52 32 56 C25 52 17 45 17 34 Z" fill="none" stroke="currentColor" stroke-width="2.6" opacity="0.85"/>
         <path d="M32 16 V55 M18 32 H46" stroke="#c59c42" stroke-width="1.8" opacity="0.75"/>
-        <text x="32" y="42" text-anchor="middle" font-size="22" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
+        <text x="32" y="43" text-anchor="middle" font-size="26" fill="currentColor" font-family="Georgia, serif">${suitSymbol}</text>
         <text x="32" y="70" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="2" fill="currentColor" opacity="0.62">VALETE</text>
       </svg>`;
   }
@@ -299,9 +299,7 @@
     let centerHTML = '';
     if (card.rank === 1) {
       if (card.suit === 'spades') {
-        centerHTML = `
-          <div class="card-center-suit" style="font-size: clamp(2rem, 4.4vw, 3.4rem); filter: drop-shadow(0 1px 0 rgba(197,156,66,0.45));">♠</div>
-        `;
+        centerHTML = `<div class="card-center-suit ace-spades-suit">♠</div>`;
       } else {
         centerHTML = `<div class="card-center-suit">${suit.symbol}</div>`;
       }
@@ -1518,17 +1516,18 @@
       const faceDownCount = colCards.filter((c) => !c.faceUp).length;
       const faceUpCount = Math.max(0, colCards.length - faceDownCount - 1);
 
-      let downStep = Math.round(cardH * 0.11);
-      let upStep = Math.round(cardH * 0.27);
-      downStep = Math.max(7, Math.min(16, downStep));
-      upStep = Math.max(22, Math.min(40, upStep));
+      const isMobile = window.innerWidth <= 640;
+      let downStep = Math.round(cardH * (isMobile ? 0.08 : 0.11));
+      let upStep = Math.round(cardH * (isMobile ? 0.24 : 0.27));
+      downStep = isMobile ? Math.max(4, Math.min(9, downStep)) : Math.max(7, Math.min(16, downStep));
+      upStep = isMobile ? Math.max(17, Math.min(24, upStep)) : Math.max(22, Math.min(40, upStep));
 
       const neededH = cardH + faceDownCount * downStep + faceUpCount * upStep;
       if (neededH > availableH && faceUpCount > 0) {
         const excess = neededH - availableH;
         const shrink = excess / (faceUpCount + faceDownCount * 0.45);
-        upStep = Math.max(16, Math.floor(upStep - shrink));
-        downStep = Math.max(5, Math.floor(downStep - shrink * 0.45));
+        upStep = Math.max(isMobile ? 14 : 16, Math.floor(upStep - shrink));
+        downStep = Math.max(isMobile ? 4 : 5, Math.floor(downStep - shrink * 0.45));
       }
 
       return { downStep, upStep };
