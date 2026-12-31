@@ -856,14 +856,16 @@
       this.checkPostMoveState();
     }
 
-    // Smart auto-move (used by double-click)
+    // Smart auto-move on click:
+    // 1. Single card (from waste or tableau) -> Foundation if valid
+    // 2. Otherwise -> valid Tableau column with the most cards
     trySmartMove(source) {
       const srcPile = this.getPileArray(source.pileType, source.pileIndex);
       if (!srcPile) return false;
       const cards = srcPile.slice(source.cardIndex);
 
-      // 1. Prefer moving single top card to a Foundation
-      if (cards.length === 1) {
+      // 1. Prefer moving single top card (from waste or tableau) to a Foundation
+      if (cards.length === 1 && source.pileType !== 'foundation') {
         for (let f = 0; f < 4; f++) {
           if (this.canMove(source, 'foundation', f)) {
             return this.executeMove(source, 'foundation', f);
@@ -871,19 +873,30 @@
         }
       }
 
-      // 2. Otherwise try non-empty tableau column first, then empty column (for King)
+      // 2. Evaluate all valid tableau destinations and choose the column with the most cards
+      let bestTableau = -1;
+      let maxCards = -1;
+
       for (let t = 0; t < 7; t++) {
-        if (this.tableaus[t].length > 0 && this.canMove(source, 'tableau', t)) {
-          return this.executeMove(source, 'tableau', t);
+        if (!this.canMove(source, 'tableau', t)) continue;
+        // Avoid pointlessly shuffling a King already at index 0 to another empty column
+        if (
+          this.tableaus[t].length === 0 &&
+          source.pileType === 'tableau' &&
+          source.cardIndex === 0
+        ) {
+          continue;
+        }
+        if (this.tableaus[t].length > maxCards) {
+          maxCards = this.tableaus[t].length;
+          bestTableau = t;
         }
       }
-      for (let t = 0; t < 7; t++) {
-        if (this.tableaus[t].length === 0 && this.canMove(source, 'tableau', t)) {
-          // Avoid pointlessly shuffling a King already at index 0 to another empty column
-          if (source.pileType === 'tableau' && source.cardIndex === 0) continue;
-          return this.executeMove(source, 'tableau', t);
-        }
+
+      if (bestTableau !== -1) {
+        return this.executeMove(source, 'tableau', bestTableau);
       }
+
       return false;
     }
 
@@ -1487,29 +1500,18 @@
         return;
       }
 
-      // Otherwise treat as a Click / Double-Click
-      const now = Date.now();
-      const isDoubleTap = this.lastTap.cardId === drag.cardId && now - this.lastTap.time < 340;
-      this.lastTap = { cardId: drag.cardId, time: isDoubleTap ? 0 : now };
-
-      if (isDoubleTap) {
-        if (!this.trySmartMove(drag.source)) {
-          this.sound.playInvalid();
-          this.selected = null;
-          this.render();
+      // Single click: immediately execute valid move if available
+      if (!this.trySmartMove(drag.source)) {
+        this.sound.playInvalid();
+        this.selected = null;
+        const cardEl = this.dom.board.querySelector(`[data-card-id="${drag.cardId}"]`);
+        if (cardEl) {
+          cardEl.classList.remove('shake');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('shake');
+          setTimeout(() => cardEl.classList.remove('shake'), 260);
         }
-        return;
       }
-
-      // Toggle selection on single click
-      const sameSelection =
-        this.selected &&
-        this.selected.pileType === drag.source.pileType &&
-        this.selected.pileIndex === drag.source.pileIndex &&
-        this.selected.cardIndex === drag.source.cardIndex;
-
-      this.selected = sameSelection ? null : drag.source;
-      this.render();
     }
 
     // ------------------------------------------------------------------------

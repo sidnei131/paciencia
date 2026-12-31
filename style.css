@@ -652,6 +652,10 @@ body {
   animation: cardFlipIn 0.24s var(--ease-out);
 }
 
+.card.shake {
+  animation: cardShake 0.24s ease-in-out;
+}
+
 @keyframes cardFlipIn {
   0% {
     transform: scaleX(0.15);
@@ -660,6 +664,18 @@ body {
   100% {
     transform: scaleX(1);
     filter: brightness(1);
+  }
+}
+
+@keyframes cardShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  75% {
+    transform: translateX(5px);
   }
 }
 
