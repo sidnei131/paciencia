@@ -1491,12 +1491,59 @@ kbd {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: rgba(246, 242, 233, 0.56);
+  touch-action: pan-y;
+  user-select: none;
 }
 
 .calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 5px;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.calendar-grid.cal-slide-prev {
+  animation: calSlidePrev 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calendar-grid.cal-slide-next {
+  animation: calSlideNext 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.calendar-grid.cal-bounce-limit {
+  animation: calBounceLimit 0.24s ease;
+}
+
+@keyframes calSlidePrev {
+  from {
+    opacity: 0.45;
+    transform: translateX(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes calSlideNext {
+  from {
+    opacity: 0.45;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes calBounceLimit {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  40% {
+    transform: translateX(-10px);
+  }
 }
 
 .cal-empty {

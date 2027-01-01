@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.6';
+  const GAME_VERSION = '1.5.7';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1165,6 +1165,7 @@
         dailyWins: 0,
         freeWins: 0,
         abandonedDailyDates: [],
+        winRateMigrationV157: true,
         currentStreak: 0,
         bestStreak: 0,
         bestScore: Number.isFinite(legacyBest) ? legacyBest : 0,
@@ -1188,19 +1189,33 @@
         if (!raw) return base;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return base;
+        const needsWinRateMigration = !parsed.winRateMigrationV157;
         const gamesWon = Math.max(0, Number(parsed.gamesWon) || 0);
-        const gamesPlayed = Math.max(gamesWon, Number(parsed.gamesPlayed) || 0);
-        const abandonedDailyDates = Array.isArray(parsed.abandonedDailyDates)
+        const gamesPlayed = needsWinRateMigration
+          ? gamesWon
+          : Math.max(gamesWon, Number(parsed.gamesPlayed) || 0);
+        const abandonedDailyDates = needsWinRateMigration
+          ? []
+          : Array.isArray(parsed.abandonedDailyDates)
           ? Array.from(new Set(parsed.abandonedDailyDates.filter((k) => typeof k === 'string')))
           : [];
-        return {
+        const loaded = {
           ...base,
           ...parsed,
           gamesWon,
           gamesPlayed,
           abandonedDailyDates,
+          winRateMigrationV157: true,
           bestScore: Math.max(base.bestScore, Number(parsed.bestScore) || 0),
         };
+        if (needsWinRateMigration) {
+          try {
+            localStorage.setItem(STORAGE_KEYS.STATS, JSON.stringify(loaded));
+          } catch (_) {
+            // Ignore quota errors
+          }
+        }
+        return loaded;
       } catch (_) {
         return base;
       }
@@ -2548,7 +2563,17 @@
       if (this.dom.statMedalsBronze) this.dom.statMedalsBronze.textContent = String(medals.bronze);
     }
 
+    animateCalendarTransition(animClass) {
+      const grid = this.dom.calGrid;
+      if (!grid || !animClass) return;
+      grid.classList.remove('cal-slide-prev', 'cal-slide-next', 'cal-bounce-limit');
+      void grid.offsetWidth;
+      grid.classList.add(animClass);
+    }
+
     shiftCalendarMonth(deltaMonths) {
+      const prevYear = this.calViewYear;
+      const prevMonth = this.calViewMonth;
       let month = this.calViewMonth + deltaMonths;
       let year = this.calViewYear;
       while (month < 0) {
@@ -2569,9 +2594,17 @@
         month = maxMonth;
       }
 
+      const changed = year !== prevYear || month !== prevMonth;
       this.calViewYear = year;
       this.calViewMonth = month;
       this.renderCalendar();
+
+      if (changed) {
+        this.animateCalendarTransition(deltaMonths < 0 ? 'cal-slide-prev' : 'cal-slide-next');
+      } else if (deltaMonths > 0) {
+        this.animateCalendarTransition('cal-bounce-limit');
+      }
+      return changed;
     }
 
     jumpCalendarToToday() {
@@ -2663,6 +2696,7 @@
         btn.innerHTML = `<span>${day}</span>${medalSymbol ? `<span class="cal-medal-tag" aria-hidden="true">${medalSymbol}</span>` : ''}`;
 
         btn.addEventListener('click', () => {
+          if (Date.now() - (this.lastCalSwipeAt || 0) < 320) return;
           this.calSelectedKey = key;
           this.renderCalendar();
         });
@@ -2749,6 +2783,7 @@
         dailyWins: 0,
         freeWins: 0,
         abandonedDailyDates: [],
+        winRateMigrationV157: true,
         currentStreak: 0,
         bestStreak: 0,
         bestScore: 0,
@@ -3295,6 +3330,76 @@
       if (this.dom.btnPlayDaily) {
         this.dom.btnPlayDaily.addEventListener('click', () => {
           this.startDailyChallenge(this.calSelectedKey || getLocalTodayKey());
+        });
+      }
+
+      // Swipe gesture navigation between months in the Daily Agenda (touch + mouse drag)
+      const calSwipeTarget = this.dom.panelCalendar || this.dom.calGrid;
+      if (calSwipeTarget) {
+        let touchSwipe = null;
+        let mouseSwipe = null;
+
+        const handleCalendarSwipeEnd = (dx, dy, threshold = 44) => {
+          if (Math.abs(dx) < threshold || Math.abs(dx) <= Math.abs(dy) * 1.25) return;
+          this.lastCalSwipeAt = Date.now();
+          if (dx > 0) {
+            this.shiftCalendarMonth(-1);
+          } else {
+            this.shiftCalendarMonth(1);
+          }
+        };
+
+        calSwipeTarget.addEventListener(
+          'touchstart',
+          (e) => {
+            if (!e.touches || e.touches.length !== 1) {
+              touchSwipe = null;
+              return;
+            }
+            touchSwipe = {
+              x: e.touches[0].clientX,
+              y: e.touches[0].clientY,
+            };
+          },
+          { passive: true }
+        );
+
+        calSwipeTarget.addEventListener(
+          'touchend',
+          (e) => {
+            if (!touchSwipe || !e.changedTouches || e.changedTouches.length === 0) return;
+            const endTouch = e.changedTouches[0];
+            const dx = endTouch.clientX - touchSwipe.x;
+            const dy = endTouch.clientY - touchSwipe.y;
+            touchSwipe = null;
+            handleCalendarSwipeEnd(dx, dy, 44);
+          },
+          { passive: true }
+        );
+
+        calSwipeTarget.addEventListener(
+          'touchcancel',
+          () => {
+            touchSwipe = null;
+          },
+          { passive: true }
+        );
+
+        calSwipeTarget.addEventListener('pointerdown', (e) => {
+          if (e.pointerType !== 'mouse' || e.button !== 0) return;
+          mouseSwipe = { x: e.clientX, y: e.clientY };
+        });
+
+        calSwipeTarget.addEventListener('pointerup', (e) => {
+          if (!mouseSwipe || e.pointerType !== 'mouse') return;
+          const dx = e.clientX - mouseSwipe.x;
+          const dy = e.clientY - mouseSwipe.y;
+          mouseSwipe = null;
+          handleCalendarSwipeEnd(dx, dy, 52);
+        });
+
+        calSwipeTarget.addEventListener('pointercancel', () => {
+          mouseSwipe = null;
         });
       }
 
