@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.7';
+  const GAME_VERSION = '1.5.8';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1287,7 +1287,12 @@
     }
 
     saveActiveGame() {
-      if (this.hasWon || this.moves === 0 || !this.initialDeck || this.initialDeck.length !== 52) {
+      if (
+        this.hasWon ||
+        (this.moves === 0 && this.elapsedSeconds === 0) ||
+        !this.initialDeck ||
+        this.initialDeck.length !== 52
+      ) {
         this.clearSavedGame();
         return;
       }
@@ -1329,7 +1334,7 @@
           saved.foundations.length !== 4 ||
           !Array.isArray(saved.tableaus) ||
           saved.tableaus.length !== 7 ||
-          !(Number(saved.moves) > 0)
+          !(Number(saved.moves) > 0 || Number(saved.elapsedSeconds) > 0)
         ) {
           this.clearSavedGame();
           return false;
@@ -1477,8 +1482,9 @@
         this.showToast('Desafio diário já concluído não pode ser reiniciado.');
         return;
       }
-      if (this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon)) return;
-      this.newGame(this.activeDailyKey, this.initialDeck, { isRestart: true });
+      if (this.autoCompleting || (this.moves === 0 && !this.hasWon)) return;
+      const keepClock = !this.hasWon;
+      this.newGame(this.activeDailyKey, this.initialDeck, { isRestart: true, preserveTimer: keepClock });
       this.showToast('Partida reiniciada');
     }
 
@@ -1492,9 +1498,14 @@
         return;
       }
 
+      const preserveTimer = Boolean(opts && opts.preserveTimer && !this.hasWon);
+      const preservedElapsed = preserveTimer ? this.elapsedSeconds : 0;
+      const preservedStarted = preserveTimer ? this.gameStartedCounted : false;
+
       if (opts && opts.isRestart) {
-        // Restarting the same match preserves total play time without counting an abandoned loss
-        if (this.gameStartedCounted && !this.hasWon && !this.gameTimeFlushed) {
+        // Only flush elapsed time into totalPlayTimeSec when resetting the clock;
+        // when preserveTimer is true, elapsedSeconds keeps running and will be recorded on win/abandon.
+        if (!preserveTimer && this.gameStartedCounted && !this.hasWon && !this.gameTimeFlushed) {
           this.stats.totalPlayTimeSec += this.elapsedSeconds;
           this.saveStats();
         }
@@ -1502,7 +1513,9 @@
         this.flushAbandonedGameStats();
       }
       this.clearSavedGame();
-      this.stopTimer();
+      if (!preserveTimer) {
+        this.stopTimer();
+      }
       if (this.autoCompleteTimer) {
         clearTimeout(this.autoCompleteTimer);
         this.autoCompleteTimer = null;
@@ -1526,11 +1539,11 @@
       this.redoHistory = [];
       this.score = 0;
       this.moves = 0;
-      this.elapsedSeconds = 0;
-      this.timerStarted = false;
+      this.elapsedSeconds = preservedElapsed;
+      this.timerStarted = preserveTimer ? Boolean(this.timerInterval) : false;
       this.hasWon = false;
       this.autoCompleting = false;
-      this.gameStartedCounted = false;
+      this.gameStartedCounted = preservedStarted;
       this.gameTimeFlushed = false;
       this.selected = null;
       this.recentlyFlippedIds.clear();
@@ -1553,6 +1566,16 @@
         const card = deck[cursor++];
         card.faceUp = false;
         this.stock.push(card);
+      }
+
+      if (preserveTimer) {
+        if (!this.timerInterval) {
+          this.timerStarted = false;
+          this.ensureTimerStarted();
+        } else {
+          this.markGameStarted();
+        }
+        this.saveActiveGame();
       }
 
       this.render();
@@ -1607,7 +1630,7 @@
         this.dom.btnRestart.disabled =
           this.autoCompleting ||
           completedDailyLocked ||
-          (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon);
+          (this.moves === 0 && !this.hasWon);
       }
     }
 
