@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.6.1';
+  const GAME_VERSION = '1.6.2';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -331,12 +331,13 @@
 
   // --------------------------------------------------------------------------
   // Multi-Track Background Music Synthesizer (Web Audio API — 100% Offline)
+  // Precise lookahead scheduler + warm filtered delay send + master glue
   // --------------------------------------------------------------------------
 
   const MUSIC_TRACK_LABELS = {
     off: 'Desligada',
     lounge: 'Bossa Lounge',
-    upbeat: 'Cassino Turbo (Acelerada)',
+    upbeat: 'Electro Groove (Acelerada)',
     retro: 'Ritmo Retrô',
     piano: 'Piano Clássico',
   };
@@ -347,19 +348,27 @@
       this.trackId = 'off';
       this.ctx = null;
       this.masterGain = null;
-      this.lowpass = null;
-      this.noiseBuffer = null;
+      this.dryBus = null;
+      this.delaySend = null;
+      this.delayNode = null;
+      this.delayFeedback = null;
+      this.delayFilter = null;
+      this.compressor = null;
+      this.hatBuffer = null;
+      this.clapBuffer = null;
       this.timer = null;
+      this.nextNoteTime = 0;
       this.stepIndex = 0;
       this.pausedByVisibility = false;
 
-      // 4 distinct musical styles with dedicated tempos, timbres, and rhythms
+      // 4 distinct musical styles with dedicated tempos, warm registers, and studio-style phrasing
       this.tracks = {
         lounge: {
           name: 'Bossa Lounge',
-          stepMs: 430, // ~70 BPM relaxing lounge
-          cutoff: 1450,
-          gain: 0.11,
+          stepSec: 0.428, // ~70 BPM relaxing lounge
+          delayTime: 0.32,
+          delayWet: 0.24,
+          gain: 0.14,
           style: 'lounge',
           bars: [
             { bass: 48, pad: [55, 59, 64], notes: [64, null, 67, 71, 74, null, 71, 67] },
@@ -373,98 +382,111 @@
           ],
         },
         upbeat: {
-          name: 'Cassino Turbo',
-          stepMs: 220, // ~136 BPM fast & energetic!
-          cutoff: 2600,
-          gain: 0.105,
+          name: 'Electro Groove',
+          // 124 BPM on a 16th-note grid (0.121s per 16th) -> smooth Nu-Disco / Deep House groove!
+          stepSec: 60 / 124 / 4,
+          delayTime: (60 / 124) * 0.75, // dotted-eighth groove echo!
+          delayWet: 0.28,
+          gain: 0.145,
           style: 'upbeat',
+          // 8-bar progression in Fmaj7 -> G6 -> Am9 -> Em7 (warm mid-register, groovy syncopation, breathing space)
           bars: [
             {
-              bassSeq: [48, null, 55, null, 52, null, 55, 57],
-              stab: [60, 64, 67],
-              notes: [72, 76, 79, null, 76, 79, 84, 79],
+              // Bar 1: Fmaj7
+              pad: [53, 57, 60, 64],
+              bass: [41, null, null, 41, null, null, 45, null, 48, null, null, 45, null, null, 43, null],
+              lead: [64, null, null, 67, null, null, 64, null, null, null, 60, null, 64, null, null, null],
             },
             {
-              bassSeq: [45, null, 52, null, 48, null, 52, 55],
-              stab: [57, 60, 64],
-              notes: [76, 74, 72, null, 74, 76, 79, 76],
+              // Bar 2: G6
+              pad: [55, 59, 62, 64],
+              bass: [43, null, null, 43, null, null, 47, null, 50, null, null, 47, null, null, 45, null],
+              lead: [67, null, null, 64, null, null, 62, null, null, null, null, null, 64, null, 67, null],
             },
             {
-              bassSeq: [41, null, 48, null, 45, null, 48, 50],
-              stab: [57, 60, 65],
-              notes: [72, 74, 77, null, 76, 74, 72, 69],
+              // Bar 3: Am9
+              pad: [52, 55, 59, 64],
+              bass: [45, null, null, 45, null, null, 48, null, 52, null, null, 48, null, null, 47, null],
+              lead: [69, null, null, 67, null, null, 64, null, null, null, 62, null, 64, null, null, null],
             },
             {
-              bassSeq: [43, null, 50, null, 47, null, 50, 55],
-              stab: [59, 62, 67],
-              notes: [74, 71, 74, 79, null, 77, 74, 71],
+              // Bar 4: Em7 -> turnaround
+              pad: [52, 55, 59, 62],
+              bass: [40, null, null, 40, null, null, 43, null, 47, null, null, 43, null, 45, 43, null],
+              lead: [67, null, null, null, 64, null, null, 62, null, null, 60, null, null, null, 62, null],
             },
             {
-              bassSeq: [48, null, 55, null, 52, null, 55, 57],
-              stab: [60, 64, 67],
-              notes: [76, 79, 84, null, 83, 79, 76, 74],
+              // Bar 5: Fmaj7 (variation)
+              pad: [53, 57, 60, 64],
+              bass: [41, null, null, 41, null, 48, 45, null, 48, null, null, 45, null, null, 43, null],
+              lead: [69, null, null, 67, null, null, 69, null, 72, null, null, 69, null, null, 67, null],
             },
             {
-              bassSeq: [45, null, 52, null, 48, null, 52, 55],
-              stab: [57, 60, 64],
-              notes: [72, 76, 79, 81, null, 79, 76, 72],
+              // Bar 6: G6 (variation)
+              pad: [55, 59, 62, 64],
+              bass: [43, null, null, 43, null, 50, 47, null, 50, null, null, 47, null, null, 45, null],
+              lead: [67, null, null, 64, null, null, 67, null, null, null, 64, null, 62, null, null, null],
             },
             {
-              bassSeq: [50, null, 57, null, 53, null, 57, 60],
-              stab: [57, 60, 65],
-              notes: [74, 77, 81, null, 79, 77, 74, 72],
+              // Bar 7: Dm9
+              pad: [53, 57, 60, 64],
+              bass: [38, null, null, 38, null, null, 45, null, 41, null, null, 45, null, null, 43, null],
+              lead: [64, null, null, 62, null, null, 60, null, 62, null, null, 64, null, null, 67, null],
             },
             {
-              bassSeq: [43, null, 50, 53, 55, null, 50, 47],
-              stab: [59, 62, 65],
-              notes: [74, 77, 79, 83, 79, null, 76, 74],
+              // Bar 8: G13 (smooth lift back to bar 1)
+              pad: [53, 57, 59, 62],
+              bass: [43, null, null, 43, null, null, 47, null, 50, null, 47, null, 45, null, 43, null],
+              lead: [64, null, null, 62, null, null, 59, null, null, null, 62, null, null, null, null, null],
             },
           ],
         },
         retro: {
           name: 'Ritmo Retrô',
-          stepMs: 268, // ~112 BPM synthwave groove
-          cutoff: 2100,
-          gain: 0.1,
+          stepSec: 60 / 110 / 2, // 110 BPM 8th-note warm synthwave
+          delayTime: (60 / 110) * 0.75,
+          delayWet: 0.3,
+          gain: 0.13,
           style: 'retro',
           bars: [
             {
               bassSeq: [45, 45, 52, 45, 48, 45, 52, 50],
               pad: [57, 60, 64],
-              notes: [69, null, 72, 76, null, 74, 72, 69],
+              notes: [69, null, 72, 71, null, 69, 67, null],
             },
             {
               bassSeq: [41, 41, 48, 41, 45, 41, 48, 45],
               pad: [53, 57, 60],
-              notes: [69, null, 72, 77, null, 76, 72, 69],
+              notes: [69, null, 72, 74, null, 72, 69, null],
             },
             {
               bassSeq: [48, 48, 55, 48, 52, 48, 55, 52],
               pad: [55, 60, 64],
-              notes: [72, null, 76, 79, null, 76, 74, 72],
+              notes: [72, null, 74, 72, null, 71, 67, null],
             },
             {
               bassSeq: [43, 43, 50, 43, 47, 43, 50, 47],
               pad: [55, 59, 62],
-              notes: [71, null, 74, 79, null, 76, 74, 71],
+              notes: [71, null, 74, 72, null, 71, 67, null],
             },
           ],
         },
         piano: {
           name: 'Piano Clássico',
-          stepMs: 318, // ~94 BPM flowing classical etude in G major
-          cutoff: 2400,
-          gain: 0.11,
+          stepSec: 60 / 94 / 2, // 94 BPM flowing classical etude in G major
+          delayTime: 0.28,
+          delayWet: 0.22,
+          gain: 0.135,
           style: 'piano',
           bars: [
-            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, null, 74, 79, null, 78, 74] }, // G
-            { arp: [40, 47, 52, 55, 59, 55, 52, 47], notes: [71, null, 74, 76, null, 74, 71, 67] }, // Em
-            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 76, 79, 76, null, 74, 72] }, // C
-            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 78, 81, 78, null, 74, 72] }, // D7
-            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, 74, 79, 83, null, 81, 79] }, // G
-            { arp: [45, 52, 57, 60, 64, 60, 57, 52], notes: [76, null, 74, 72, 76, null, 74, 72] }, // Am
-            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 71, 69, 71, null, 74, 72] }, // C
-            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 72, 69, 74, null, 71, 69] }, // D7
+            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, null, 74, 76, null, 74, null] },
+            { arp: [40, 47, 52, 55, 59, 55, 52, 47], notes: [71, null, 74, 76, null, 74, 71, null] },
+            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 76, 74, null, 72, 71, null] },
+            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 76, 74, null, 72, 69, null] },
+            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, 74, 79, null, 78, 74, null] },
+            { arp: [45, 52, 57, 60, 64, 60, 57, 52], notes: [76, null, 74, 72, null, 71, 69, null] },
+            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 71, 69, null, 72, 74, null] },
+            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 72, 69, null, 71, null, null] },
           ],
         },
       };
@@ -483,137 +505,348 @@
       if (!AudioCtx) return null;
       if (!this.ctx) {
         this.ctx = new AudioCtx();
-        this.lowpass = this.ctx.createBiquadFilter();
-        this.lowpass.type = 'lowpass';
-        this.lowpass.frequency.setValueAtTime(1600, this.ctx.currentTime);
-        this.lowpass.Q.setValueAtTime(0.55, this.ctx.currentTime);
+        const now = this.ctx.currentTime;
+
+        this.dryBus = this.ctx.createGain();
+        this.dryBus.gain.setValueAtTime(1.0, now);
 
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(0.0001, now);
 
-        this.lowpass.connect(this.masterGain).connect(this.ctx.destination);
+        // Gentle master glue compressor if supported
+        let outputTarget = this.ctx.destination;
+        if (typeof this.ctx.createDynamicsCompressor === 'function') {
+          this.compressor = this.ctx.createDynamicsCompressor();
+          this.compressor.threshold.setValueAtTime(-16, now);
+          this.compressor.knee.setValueAtTime(18, now);
+          this.compressor.ratio.setValueAtTime(3.2, now);
+          this.compressor.attack.setValueAtTime(0.01, now);
+          this.compressor.release.setValueAtTime(0.18, now);
+          this.compressor.connect(this.ctx.destination);
+          outputTarget = this.compressor;
+        }
 
-        // Pre-build tiny noise buffer for crisp hi-hat percussion in upbeat/retro styles
+        this.dryBus.connect(this.masterGain);
+        this.masterGain.connect(outputTarget);
+
+        // Warm filtered feedback delay send (gives studio depth & warmth instead of dry beeps)
+        if (typeof this.ctx.createDelay === 'function') {
+          this.delaySend = this.ctx.createGain();
+          this.delaySend.gain.setValueAtTime(0.24, now);
+          this.delayNode = this.ctx.createDelay(1.0);
+          this.delayNode.delayTime.setValueAtTime(0.32, now);
+          this.delayFilter = this.ctx.createBiquadFilter();
+          this.delayFilter.type = 'lowpass';
+          this.delayFilter.frequency.setValueAtTime(1150, now);
+          this.delayFeedback = this.ctx.createGain();
+          this.delayFeedback.gain.setValueAtTime(0.28, now);
+
+          this.delaySend.connect(this.delayNode);
+          this.delayNode.connect(this.delayFilter);
+          this.delayFilter.connect(this.delayFeedback);
+          this.delayFeedback.connect(this.delayNode);
+          this.delayFilter.connect(this.masterGain);
+        }
+
+        // Pre-build soft percussive noise buffers (brushed shaker hat + warm muted clap)
         if (typeof this.ctx.createBuffer === 'function') {
-          const len = Math.max(1, Math.floor((this.ctx.sampleRate || 44100) * 0.04));
-          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate || 44100);
-          const ch = buf.getChannelData(0);
-          for (let i = 0; i < len; i++) {
-            ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+          const sr = this.ctx.sampleRate || 44100;
+          const hatLen = Math.max(1, Math.floor(sr * 0.045));
+          const hatBuf = this.ctx.createBuffer(1, hatLen, sr);
+          const hatCh = hatBuf.getChannelData(0);
+          for (let i = 0; i < hatLen; i++) {
+            hatCh[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hatLen, 2.8);
           }
-          this.noiseBuffer = buf;
+          this.hatBuffer = hatBuf;
+
+          const clapLen = Math.max(1, Math.floor(sr * 0.095));
+          const clapBuf = this.ctx.createBuffer(1, clapLen, sr);
+          const clapCh = clapBuf.getChannelData(0);
+          for (let i = 0; i < clapLen; i++) {
+            const t = i / sr;
+            // Subtle multi-burst envelope for warm soft clap
+            const burst = t < 0.012 ? 0.7 : t < 0.024 ? 0.9 : 1.0;
+            clapCh[i] = (Math.random() * 2 - 1) * burst * Math.pow(1 - i / clapLen, 2.1);
+          }
+          this.clapBuffer = clapBuf;
         }
       }
       return this.ctx;
     }
 
-    playKick(ctx, now, level = 0.24) {
+    // Warm subby deep-house kick (smooth pitch drop, zero click)
+    playKick(ctx, time, level = 0.36) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(138, now);
-      osc.frequency.exponentialRampToValueAtTime(46, now + 0.09);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(level, now + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
-      osc.connect(gain).connect(this.lowpass);
-      osc.start(now);
-      osc.stop(now + 0.14);
+      osc.frequency.setValueAtTime(118, time);
+      osc.frequency.exponentialRampToValueAtTime(42, time + 0.085);
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(level, time + 0.007);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.22);
+      osc.connect(gain).connect(this.dryBus);
+      osc.start(time);
+      osc.stop(time + 0.24);
     }
 
-    playHiHat(ctx, now, level = 0.055) {
-      if (!this.noiseBuffer || typeof ctx.createBufferSource !== 'function') return;
+    // Soft brushed shaker hi-hat
+    playShaker(ctx, time, level = 0.055, open = false) {
+      if (!this.hatBuffer || typeof ctx.createBufferSource !== 'function') return;
       const src = ctx.createBufferSource();
-      src.buffer = this.noiseBuffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.setValueAtTime(6200, now);
+      src.buffer = this.hatBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(open ? 6800 : 8200, time);
+      bp.Q.setValueAtTime(1.2, time);
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(level, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
-      src.connect(hp).connect(gain).connect(this.masterGain);
-      src.start(now);
+      gain.gain.setValueAtTime(level, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + (open ? 0.044 : 0.026));
+      src.connect(bp).connect(gain).connect(this.dryBus);
+      src.start(time);
     }
 
-    playBassPulse(ctx, now, midi, durSec = 0.22, wave = 'triangle', level = 0.22) {
-      const osc = ctx.createOscillator();
+    // Soft warm studio clap on beats 2 & 4
+    playClap(ctx, time, level = 0.085) {
+      if (!this.clapBuffer || typeof ctx.createBufferSource !== 'function') return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.clapBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, time);
+      bp.Q.setValueAtTime(0.9, time);
       const gain = ctx.createGain();
-      osc.type = wave;
-      osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(level, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-      osc.connect(gain).connect(this.lowpass);
-      osc.start(now);
-      osc.stop(now + durSec + 0.03);
+      gain.gain.setValueAtTime(level, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.09);
+      src.connect(bp).connect(gain);
+      gain.connect(this.dryBus);
+      if (this.delaySend) gain.connect(this.delaySend);
+      src.start(time);
     }
 
-    playPadChord(ctx, bar, barDur, level = 0.095) {
-      const now = ctx.currentTime + 0.02;
-      if (bar.bass !== undefined) {
-        this.playBassPulse(ctx, now, bar.bass, Math.min(2.2, barDur * 0.8), 'triangle', 0.22);
-      }
-      if (!bar.pad) return;
-      bar.pad.forEach((midi, idx) => {
+    // Warm analog-style filtered synth bass (sawtooth + sub sine through plucked lowpass sweep)
+    playFunkBass(ctx, time, midi, durSec = 0.22, level = 0.24) {
+      const freq = this.midiToFreq(midi);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(2.2, time);
+      filter.frequency.setValueAtTime(920, time);
+      filter.frequency.exponentialRampToValueAtTime(240, time + Math.min(0.18, durSec));
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(level, time + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + durSec);
+
+      const saw = ctx.createOscillator();
+      saw.type = 'sawtooth';
+      saw.frequency.setValueAtTime(freq, time);
+
+      const sub = ctx.createOscillator();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(freq, time);
+
+      const sawMix = ctx.createGain();
+      sawMix.gain.setValueAtTime(0.45, time);
+      const subMix = ctx.createGain();
+      subMix.gain.setValueAtTime(0.65, time);
+
+      saw.connect(sawMix).connect(filter);
+      sub.connect(subMix).connect(filter);
+      filter.connect(gain).connect(this.dryBus);
+
+      saw.start(time);
+      sub.start(time);
+      saw.stop(time + durSec + 0.03);
+      sub.stop(time + durSec + 0.03);
+    }
+
+    // Lush warm electric-piano / synth pad chord with gentle filter sweep
+    playWarmChord(ctx, time, chordNotes, durSec = 1.6, level = 0.072, sendDelay = true) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1250, time);
+      filter.frequency.exponentialRampToValueAtTime(620, time + durSec);
+      filter.connect(this.dryBus);
+      if (sendDelay && this.delaySend) filter.connect(this.delaySend);
+
+      chordNotes.forEach((midi, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
-        osc.detune.setValueAtTime((idx - 1) * 3.5, now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(level, now + Math.min(0.75, barDur * 0.3));
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.22);
-        osc.connect(gain).connect(this.lowpass);
-        osc.start(now);
-        osc.stop(now + barDur + 0.28);
+        osc.frequency.setValueAtTime(this.midiToFreq(midi), time);
+        osc.detune.setValueAtTime((idx - 1.5) * 4, time);
+        gain.gain.setValueAtTime(0.0001, time);
+        gain.gain.linearRampToValueAtTime(level, time + Math.min(0.18, durSec * 0.25));
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + durSec);
+        osc.connect(gain).connect(filter);
+        osc.start(time);
+        osc.stop(time + durSec + 0.04);
       });
     }
 
-    playChordStab(ctx, now, chordNotes, durSec = 0.16, level = 0.065) {
-      chordNotes.forEach((midi) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(level, now + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
-        osc.connect(gain).connect(this.lowpass);
-        osc.start(now);
-        osc.stop(now + durSec + 0.02);
-      });
-    }
-
-    playVoiceNote(ctx, now, midi, opts = {}) {
+    // Warm filtered Rhodes / deep-house pluck lead (never piercing)
+    playPluckLead(ctx, time, midi, opts = {}) {
       const freq = this.midiToFreq(midi);
-      const wave = opts.wave || 'sine';
-      const dur = opts.dur || 1.0;
-      const level = opts.level || 0.15;
-      const harmonic2 = opts.harmonic2 || 0.028;
-      const attack = opts.attack || 0.02;
+      const dur = opts.dur || 0.42;
+      const level = opts.level || 0.14;
+      const startCut = opts.startCut || 1750;
+      const endCut = opts.endCut || 580;
+      const wave = opts.wave || 'triangle';
+      const sendDelay = opts.sendDelay !== false;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.Q.setValueAtTime(0.9, time);
+      filter.frequency.setValueAtTime(startCut, time);
+      filter.frequency.exponentialRampToValueAtTime(endCut, time + Math.min(0.28, dur));
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.linearRampToValueAtTime(level, time + (opts.attack || 0.014));
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
 
       const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
       osc1.type = wave;
-      osc1.frequency.setValueAtTime(freq, now);
-      gain1.gain.setValueAtTime(0.0001, now);
-      gain1.gain.linearRampToValueAtTime(level, now + attack);
-      gain1.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-      osc1.connect(gain1).connect(this.lowpass);
-      osc1.start(now);
-      osc1.stop(now + dur + 0.04);
+      osc1.frequency.setValueAtTime(freq, time);
 
-      if (harmonic2 > 0) {
-        const osc2 = ctx.createOscillator();
-        const gain2 = ctx.createGain();
-        osc2.type = 'sine';
-        osc2.frequency.setValueAtTime(freq * 2, now);
-        gain2.gain.setValueAtTime(0.0001, now);
-        gain2.gain.linearRampToValueAtTime(harmonic2, now + Math.min(attack, 0.018));
-        gain2.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(0.42, dur * 0.55));
-        osc2.connect(gain2).connect(this.lowpass);
-        osc2.start(now);
-        osc2.stop(now + Math.min(0.46, dur * 0.6));
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq, time);
+      osc2.detune.setValueAtTime(5, time);
+
+      osc1.connect(filter);
+      osc2.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.dryBus);
+      if (sendDelay && this.delaySend) gain.connect(this.delaySend);
+
+      osc1.start(time);
+      osc2.start(time);
+      osc1.stop(time + dur + 0.04);
+      osc2.stop(time + dur + 0.04);
+    }
+
+    scheduleStep(track, stepIdx, time) {
+      const ctx = this.ctx;
+      if (!ctx) return;
+
+      if (track.style === 'upbeat') {
+        // 16-step per bar (124 BPM Nu-Disco / Deep House groove)
+        const totalSteps = track.bars.length * 16;
+        const idx = stepIdx % totalSteps;
+        const bar = track.bars[Math.floor(idx / 16)];
+        const s = idx % 16;
+        const beatDur = track.stepSec * 4;
+
+        // Steady warm 4-on-the-floor kick
+        if (s % 4 === 0) this.playKick(ctx, time, 0.34);
+        // Soft clap on beats 2 and 4
+        if (s === 4 || s === 12) this.playClap(ctx, time, 0.075);
+        // Crisp off-beat open shaker + subtle 16th ghost groove
+        if (s % 4 === 2) {
+          this.playShaker(ctx, time, 0.062, true);
+        } else if (s % 2 === 1) {
+          this.playShaker(ctx, time, 0.024, false);
+        }
+
+        // Lush electric-piano chord swells that breathe between kicks (steps 2 & 10)
+        if (s === 2 || s === 10) {
+          this.playWarmChord(ctx, time, bar.pad, beatDur * 1.45, 0.052, true);
+        }
+
+        // Groovy analog-filtered syncopated bassline
+        const bassMidi = bar.bass[s];
+        if (bassMidi !== null && bassMidi !== undefined) {
+          this.playFunkBass(ctx, time, bassMidi, track.stepSec * 2.1, 0.25);
+        }
+
+        // Smooth warm mid-register pluck melody with delay echo
+        const leadMidi = bar.lead[s];
+        if (leadMidi !== null && leadMidi !== undefined) {
+          this.playPluckLead(ctx, time, leadMidi, {
+            wave: 'triangle',
+            dur: 0.42,
+            level: 0.135,
+            startCut: 1800,
+            endCut: 620,
+            attack: 0.012,
+            sendDelay: true,
+          });
+        }
+        return;
+      }
+
+      // 8-step per bar tracks (lounge, retro, piano)
+      const totalSteps = track.bars.length * 8;
+      const idx = stepIdx % totalSteps;
+      const bar = track.bars[Math.floor(idx / 8)];
+      const s = idx % 8;
+      const barDur = track.stepSec * 8;
+
+      if (track.style === 'lounge') {
+        if (s === 0) {
+          this.playFunkBass(ctx, time, bar.bass, Math.min(2.0, barDur * 0.72), 0.2);
+          this.playWarmChord(ctx, time, bar.pad, barDur * 0.96, 0.068, true);
+        }
+        const note = bar.notes[s];
+        if (note !== null && note !== undefined) {
+          const accent = s === 0 || s === 4 ? 1.0 : 0.8;
+          this.playPluckLead(ctx, time, note, {
+            wave: 'sine',
+            dur: 1.05,
+            level: 0.135 * accent,
+            startCut: 1350,
+            endCut: 540,
+            attack: 0.022,
+            sendDelay: true,
+          });
+        }
+      } else if (track.style === 'retro') {
+        if (s === 0) this.playWarmChord(ctx, time, bar.pad, barDur * 0.95, 0.06, true);
+        if (s === 0 || s === 4) this.playKick(ctx, time, 0.28);
+        if (s === 4) this.playClap(ctx, time, 0.065);
+        if (s % 2 === 1) this.playShaker(ctx, time, 0.04, false);
+        const bassMidi = bar.bassSeq[s];
+        if (bassMidi !== null && bassMidi !== undefined) {
+          this.playFunkBass(ctx, time, bassMidi, track.stepSec * 0.88, 0.18);
+        }
+        const melMidi = bar.notes[s];
+        if (melMidi !== null && melMidi !== undefined) {
+          this.playPluckLead(ctx, time, melMidi, {
+            wave: 'triangle',
+            dur: 0.56,
+            level: 0.13,
+            startCut: 1900,
+            endCut: 680,
+            attack: 0.014,
+            sendDelay: true,
+          });
+        }
+      } else if (track.style === 'piano') {
+        const arpMidi = bar.arp[s];
+        if (arpMidi !== null && arpMidi !== undefined) {
+          this.playPluckLead(ctx, time, arpMidi, {
+            wave: 'triangle',
+            dur: 0.78,
+            level: s === 0 ? 0.115 : 0.075,
+            startCut: 1600,
+            endCut: 520,
+            attack: 0.012,
+            sendDelay: false,
+          });
+        }
+        const melMidi = bar.notes[s];
+        if (melMidi !== null && melMidi !== undefined) {
+          this.playPluckLead(ctx, time, melMidi, {
+            wave: 'sine',
+            dur: 1.1,
+            level: 0.145,
+            startCut: 2100,
+            endCut: 750,
+            attack: 0.012,
+            sendDelay: true,
+          });
+        }
       }
     }
 
@@ -623,93 +856,19 @@
       const track = this.getTrackConfig();
       if (!track) return;
 
-      const totalSteps = track.bars.length * 8;
-      const idx = this.stepIndex % totalSteps;
-      const bar = track.bars[Math.floor(idx / 8)];
-      const stepInBar = idx % 8;
-      const now = this.ctx.currentTime + 0.02;
-      const barDur = (track.stepMs * 8) / 1000;
-
-      if (track.style === 'lounge') {
-        if (stepInBar === 0) this.playPadChord(this.ctx, bar, barDur, 0.095);
-        const note = bar.notes[stepInBar];
-        if (note !== null && note !== undefined) {
-          const accent = stepInBar === 0 || stepInBar === 4 ? 1.0 : 0.78;
-          this.playVoiceNote(this.ctx, now, note, {
-            wave: 'sine',
-            dur: 1.15,
-            level: 0.16 * accent,
-            harmonic2: 0.028 * accent,
-            attack: 0.024,
-          });
-        }
-      } else if (track.style === 'upbeat') {
-        // Fast driving casino groove: kick + crisp hi-hat + walking bass + off-beat stabs + snappy melody
-        if (stepInBar === 0 || stepInBar === 4) this.playKick(this.ctx, now, 0.25);
-        if (stepInBar === 2 || stepInBar === 6) {
-          this.playHiHat(this.ctx, now, 0.075);
-          this.playChordStab(this.ctx, now, bar.stab, 0.16, 0.068);
-        } else if (stepInBar % 2 === 1) {
-          this.playHiHat(this.ctx, now, 0.032);
-        }
-        const bassNote = bar.bassSeq[stepInBar];
-        if (bassNote !== null && bassNote !== undefined) {
-          this.playBassPulse(this.ctx, now, bassNote, 0.21, 'triangle', 0.23);
-        }
-        const melNote = bar.notes[stepInBar];
-        if (melNote !== null && melNote !== undefined) {
-          this.playVoiceNote(this.ctx, now, melNote, {
-            wave: 'triangle',
-            dur: 0.29,
-            level: 0.16,
-            harmonic2: 0.04,
-            attack: 0.01,
-          });
-        }
-      } else if (track.style === 'retro') {
-        // Warm 80s synthwave groove
-        if (stepInBar === 0) this.playPadChord(this.ctx, bar, barDur, 0.075);
-        if (stepInBar === 0 || stepInBar === 4) this.playKick(this.ctx, now, 0.21);
-        if (stepInBar === 2 || stepInBar === 6) this.playHiHat(this.ctx, now, 0.055);
-        const bassNote = bar.bassSeq[stepInBar];
-        if (bassNote !== null && bassNote !== undefined) {
-          this.playBassPulse(this.ctx, now, bassNote, 0.23, 'sawtooth', 0.09);
-        }
-        const melNote = bar.notes[stepInBar];
-        if (melNote !== null && melNote !== undefined) {
-          this.playVoiceNote(this.ctx, now, melNote, {
-            wave: 'triangle',
-            dur: 0.55,
-            level: 0.145,
-            harmonic2: 0.035,
-            attack: 0.015,
-          });
-        }
-      } else if (track.style === 'piano') {
-        // Flowing classical piano arpeggio + lyrical top melody
-        const arpNote = bar.arp[stepInBar];
-        if (arpNote !== null && arpNote !== undefined) {
-          this.playVoiceNote(this.ctx, now, arpNote, {
-            wave: 'triangle',
-            dur: 0.72,
-            level: stepInBar === 0 ? 0.14 : 0.088,
-            harmonic2: 0.022,
-            attack: 0.012,
-          });
-        }
-        const melNote = bar.notes[stepInBar];
-        if (melNote !== null && melNote !== undefined) {
-          this.playVoiceNote(this.ctx, now, melNote, {
-            wave: 'sine',
-            dur: 1.05,
-            level: 0.165,
-            harmonic2: 0.045,
-            attack: 0.012,
-          });
-        }
+      const lookaheadSec = 0.14;
+      const now = this.ctx.currentTime;
+      if (this.nextNoteTime < now - 0.1) {
+        this.nextNoteTime = now + 0.03;
       }
 
-      this.stepIndex = (idx + 1) % totalSteps;
+      let safety = 0;
+      while (this.nextNoteTime < now + lookaheadSec && safety < 8) {
+        this.scheduleStep(track, this.stepIndex, this.nextNoteTime);
+        this.nextNoteTime += track.stepSec;
+        this.stepIndex += 1;
+        safety += 1;
+      }
     }
 
     start() {
@@ -722,16 +881,20 @@
         const activeTrack = this.getTrackConfig();
         if (!this.enabled || !activeTrack || this.pausedByVisibility || !this.ctx) return;
         const now = this.ctx.currentTime;
-        if (this.lowpass) {
-          this.lowpass.frequency.setValueAtTime(activeTrack.cutoff, now);
+        if (this.delayNode && activeTrack.delayTime) {
+          this.delayNode.delayTime.setValueAtTime(activeTrack.delayTime, now);
+        }
+        if (this.delaySend && activeTrack.delayWet !== undefined) {
+          this.delaySend.gain.setValueAtTime(activeTrack.delayWet, now);
         }
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
         this.masterGain.gain.linearRampToValueAtTime(activeTrack.gain, now + 0.45);
 
         if (!this.timer) {
+          this.nextNoteTime = now + 0.04;
           this.tick();
-          this.timer = setInterval(() => this.tick(), activeTrack.stepMs);
+          this.timer = setInterval(() => this.tick(), 50);
         }
       };
 
@@ -742,7 +905,7 @@
       }
     }
 
-    stop(fadeSec = 0.28) {
+    stop(fadeSec = 0.25) {
       if (this.timer) {
         clearInterval(this.timer);
         this.timer = null;
@@ -1922,6 +2085,25 @@
       }
       const versionEl = document.getElementById('app-version');
       if (versionEl) versionEl.textContent = `Paciência v${GAME_VERSION}`;
+    }
+
+    positionMusicMenu() {
+      if (!this.dom.btnMusic || !this.dom.musicMenu) return;
+      const rect = typeof this.dom.btnMusic.getBoundingClientRect === 'function'
+        ? this.dom.btnMusic.getBoundingClientRect()
+        : { left: 12, bottom: 56, width: 32 };
+      const vw = window.innerWidth || 360;
+      const vh = window.innerHeight || 640;
+      const margin = 12;
+      const measuredW = this.dom.musicMenu.offsetWidth;
+      const menuW = measuredW > 0 ? measuredW : Math.min(244, Math.max(180, vw - margin * 2));
+      const measuredH = this.dom.musicMenu.offsetHeight;
+      const menuH = measuredH > 0 ? measuredH : 290;
+      const idealLeft = rect.left + (rect.width || 0) / 2 - menuW / 2;
+      const left = Math.max(margin, Math.min(idealLeft, vw - menuW - margin));
+      const top = Math.max(margin, Math.min((rect.bottom || 56) + 8, vh - menuH - margin));
+      this.dom.musicMenu.style.left = `${Math.round(left)}px`;
+      this.dom.musicMenu.style.top = `${Math.round(top)}px`;
     }
 
     createShuffledDeck(dailyDateKey = null) {
@@ -3967,6 +4149,7 @@
           const willOpen = this.dom.musicMenu.classList.contains('hidden');
           this.dom.musicMenu.classList.toggle('hidden', !willOpen);
           this.dom.btnMusic.setAttribute('aria-expanded', String(willOpen));
+          if (willOpen) this.positionMusicMenu();
         });
 
         this.dom.musicMenu.addEventListener('click', (e) => {
@@ -3989,13 +4172,19 @@
         if (typeof document.addEventListener === 'function') {
           document.addEventListener('pointerdown', (e) => {
             if (!this.dom.musicMenu || this.dom.musicMenu.classList.contains('hidden')) return;
-            if (
+            const inControl =
               this.dom.musicControl &&
               typeof this.dom.musicControl.contains === 'function' &&
               e &&
               e.target &&
-              this.dom.musicControl.contains(e.target)
-            ) {
+              this.dom.musicControl.contains(e.target);
+            const inMenu =
+              this.dom.musicMenu &&
+              typeof this.dom.musicMenu.contains === 'function' &&
+              e &&
+              e.target &&
+              this.dom.musicMenu.contains(e.target);
+            if (inControl || inMenu) {
               return;
             }
             closeMusicMenu();
@@ -4110,6 +4299,9 @@
       // Recompute dynamic column spacing on viewport resize
       let resizeRaf = null;
       window.addEventListener('resize', () => {
+        if (this.dom.musicMenu && !this.dom.musicMenu.classList.contains('hidden')) {
+          this.positionMusicMenu();
+        }
         if (resizeRaf) cancelAnimationFrame(resizeRaf);
         resizeRaf = requestAnimationFrame(() => this.render());
       });
