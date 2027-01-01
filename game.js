@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.3';
+  const GAME_VERSION = '1.5.4';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1069,6 +1069,7 @@
         calDayTitle: document.getElementById('cal-day-title'),
         calDayStatus: document.getElementById('cal-day-status'),
         btnPlayDaily: document.getElementById('btn-play-daily'),
+        calCompletedBadge: document.getElementById('cal-completed-badge'),
         victoryCanvas: document.getElementById('victory-canvas'),
         winScore: document.getElementById('win-score'),
         winTime: document.getElementById('win-time'),
@@ -1274,7 +1275,14 @@
     }
 
     isDailyCompleted(dateKey) {
-      return Boolean(dateKey && this.dailyRecords && this.dailyRecords[dateKey]);
+      if (!dateKey) return false;
+      if (this.dailyRecords && this.dailyRecords[dateKey]) return true;
+      const latest = this.loadDailyRecords();
+      if (latest && latest[dateKey]) {
+        this.dailyRecords = { ...latest, ...this.dailyRecords };
+        return true;
+      }
+      return false;
     }
 
     startDailyChallenge(dateKey) {
@@ -2131,6 +2139,9 @@
         if (this.dom.victorySubtitle) {
           this.dom.victorySubtitle.textContent = `Desafio de ${formatDateBR(this.activeDailyKey)} concluído!`;
         }
+        if (this.dom.btnPlayAgain) {
+          this.dom.btnPlayAgain.textContent = 'Novo Jogo Livre';
+        }
         if (tier && this.dom.winMedalBanner) {
           const icon = tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : '🥉';
           const reason =
@@ -2142,8 +2153,13 @@
           this.dom.winMedalBanner.textContent = `${icon} Medalha de ${MEDAL_LABELS[tier]} (${reason})`;
           this.dom.winMedalBanner.className = `win-medal-banner ${tier}`;
         }
-      } else if (this.dom.victorySubtitle) {
-        this.dom.victorySubtitle.textContent = 'Todas as 52 cartas foram organizadas nas fundações.';
+      } else {
+        if (this.dom.victorySubtitle) {
+          this.dom.victorySubtitle.textContent = 'Todas as 52 cartas foram organizadas nas fundações.';
+        }
+        if (this.dom.btnPlayAgain) {
+          this.dom.btnPlayAgain.textContent = 'Jogar Novamente';
+        }
       }
 
       this.dom.winScore.textContent = String(this.score);
@@ -2406,13 +2422,16 @@
       if (this.dom.btnPlayDaily) {
         if (record) {
           this.dom.btnPlayDaily.disabled = true;
-          this.dom.btnPlayDaily.textContent = 'Já Concluído';
-          this.dom.btnPlayDaily.title = 'Desafios concluídos não podem ser repetidos';
+          this.dom.btnPlayDaily.classList.add('hidden');
         } else {
           this.dom.btnPlayDaily.disabled = false;
+          this.dom.btnPlayDaily.classList.remove('hidden');
           this.dom.btnPlayDaily.textContent = 'Jogar Dia';
           this.dom.btnPlayDaily.title = 'Iniciar desafio deste dia';
         }
+      }
+      if (this.dom.calCompletedBadge) {
+        this.dom.calCompletedBadge.classList.toggle('hidden', !record);
       }
     }
 
@@ -3180,11 +3199,25 @@
     }
   }
 
-  // Register Service Worker for Android/iOS PWA installability & offline play
+  // Register Service Worker for Android/iOS PWA installability & instant updates
   function registerServiceWorker() {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        let refreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (!hadController || refreshing) return;
+          refreshing = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker
+          .register('./sw.js', { scope: './', updateViaCache: 'none' })
+          .then((reg) => {
+            if (reg && typeof reg.update === 'function') {
+              reg.update().catch(() => {});
+            }
+          })
+          .catch(() => {});
       });
     }
   }
