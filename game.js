@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.8';
+  const GAME_VERSION = '1.5.9';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -2840,7 +2840,9 @@
     getTableauSpacing(colCards) {
       const cardH = this.dom.stock.getBoundingClientRect().height || 150;
       const topRect = this.dom.tableaus[0].getBoundingClientRect();
-      const availableH = Math.max(cardH * 2.1, window.innerHeight - topRect.top - 42);
+      const footerEl = document.getElementById('site-footer');
+      const footerH = footerEl ? Math.ceil(footerEl.getBoundingClientRect().height || 86) : 86;
+      const availableH = Math.max(cardH * 2.1, window.innerHeight - topRect.top - footerH - 12);
 
       const faceDownCount = colCards.filter((c) => !c.faceUp).length;
       const faceUpCount = Math.max(0, colCards.length - faceDownCount - 1);

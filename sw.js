@@ -2,14 +2,14 @@
    Paciência — Service Worker (PWA + Offline Support)
    ========================================================================== */
 
-const CACHE_NAME = 'paciencia-v1.5.8';
+const CACHE_NAME = 'paciencia-v1.5.9';
 
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css?v=1.5.8',
-  './game.js?v=1.5.8',
-  './manifest.webmanifest?v=1.5.8',
+  './style.css?v=1.5.9',
+  './game.js?v=1.5.9',
+  './manifest.webmanifest?v=1.5.9',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
