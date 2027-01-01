@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.4';
+  const GAME_VERSION = '1.5.5';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1071,10 +1071,23 @@
         btnPlayDaily: document.getElementById('btn-play-daily'),
         calCompletedBadge: document.getElementById('cal-completed-badge'),
         victoryCanvas: document.getElementById('victory-canvas'),
+        winRecordsBanner: document.getElementById('win-records-banner'),
+        winStatScore: document.getElementById('win-stat-score'),
         winScore: document.getElementById('win-score'),
+        winScoreBadge: document.getElementById('win-score-badge'),
+        winScoreMeta: document.getElementById('win-score-meta'),
+        winStatTime: document.getElementById('win-stat-time'),
         winTime: document.getElementById('win-time'),
+        winTimeBadge: document.getElementById('win-time-badge'),
+        winTimeMeta: document.getElementById('win-time-meta'),
+        winStatMoves: document.getElementById('win-stat-moves'),
         winMoves: document.getElementById('win-moves'),
-        winBest: document.getElementById('win-best'),
+        winMovesBadge: document.getElementById('win-moves-badge'),
+        winMovesMeta: document.getElementById('win-moves-meta'),
+        winStatStreak: document.getElementById('win-stat-streak'),
+        winStreak: document.getElementById('win-streak'),
+        winStreakBadge: document.getElementById('win-streak-badge'),
+        winStreakMeta: document.getElementById('win-streak-meta'),
         toast: document.getElementById('toast'),
         board: document.getElementById('game-board'),
       };
@@ -2072,6 +2085,26 @@
       return earnedTier;
     }
 
+    formatPortugueseList(items) {
+      if (items.length <= 1) return items[0] || '';
+      if (items.length === 2) return `${items[0]} e ${items[1]}`;
+      return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+    }
+
+    applyWinStatHighlight(boxEl, badgeEl, metaEl, { isNew, isTied, prevLabel, bestLabel }) {
+      if (boxEl) boxEl.classList.toggle('is-new-record', Boolean(isNew));
+      if (badgeEl) badgeEl.classList.toggle('hidden', !isNew);
+      if (metaEl) {
+        if (isNew) {
+          metaEl.textContent = prevLabel ? `Anterior: ${prevLabel}` : 'Primeiro recorde!';
+        } else if (isTied) {
+          metaEl.textContent = 'Igualou o recorde!';
+        } else {
+          metaEl.textContent = bestLabel ? `Recorde: ${bestLabel}` : '';
+        }
+      }
+    }
+
     handleVictory() {
       if (this.hasWon) return;
       this.markGameStarted();
@@ -2086,6 +2119,25 @@
       }
       this.updateHUD();
 
+      // Snapshot previous personal records before updating stats
+      const prevBestScore = this.stats.bestScore || 0;
+      const prevBestTimeSec = this.stats.bestTimeSec;
+      const prevBestMoves = this.stats.bestMoves;
+      const prevBestStreak = this.stats.bestStreak || 0;
+
+      const isNewBestScore = this.score > prevBestScore;
+      const isTiedScore = !isNewBestScore && prevBestScore > 0 && this.score === prevBestScore;
+
+      const isNewBestTime = prevBestTimeSec === null || this.elapsedSeconds < prevBestTimeSec;
+      const isTiedTime = !isNewBestTime && prevBestTimeSec !== null && this.elapsedSeconds === prevBestTimeSec;
+
+      const isNewBestMoves = prevBestMoves === null || this.moves < prevBestMoves;
+      const isTiedMoves = !isNewBestMoves && prevBestMoves !== null && this.moves === prevBestMoves;
+
+      const nextStreak = this.stats.currentStreak + 1;
+      const isNewBestStreak = nextStreak > prevBestStreak;
+      const isTiedStreak = !isNewBestStreak && prevBestStreak > 0 && nextStreak === prevBestStreak;
+
       // Update local player statistics (with Agenda vs Jogo Livre record attribution)
       const mode = this.activeDailyKey ? 'daily' : 'free';
       const modeDate = this.activeDailyKey || null;
@@ -2095,11 +2147,11 @@
       } else {
         this.stats.freeWins = (this.stats.freeWins || 0) + 1;
       }
-      this.stats.currentStreak += 1;
-      this.stats.bestStreak = Math.max(this.stats.bestStreak, this.stats.currentStreak);
+      this.stats.currentStreak = nextStreak;
+      this.stats.bestStreak = Math.max(prevBestStreak, nextStreak);
 
       if (
-        this.score > this.stats.bestScore ||
+        isNewBestScore ||
         (this.stats.bestScoreMode === null && this.score >= this.stats.bestScore)
       ) {
         this.stats.bestScore = this.score;
@@ -2107,8 +2159,7 @@
         this.stats.bestScoreDate = modeDate;
       }
       if (
-        this.stats.bestTimeSec === null ||
-        this.elapsedSeconds < this.stats.bestTimeSec ||
+        isNewBestTime ||
         (this.stats.bestTimeMode === null && this.elapsedSeconds <= this.stats.bestTimeSec)
       ) {
         this.stats.bestTimeSec = this.elapsedSeconds;
@@ -2116,8 +2167,7 @@
         this.stats.bestTimeDate = modeDate;
       }
       if (
-        this.stats.bestMoves === null ||
-        this.moves < this.stats.bestMoves ||
+        isNewBestMoves ||
         (this.stats.bestMovesMode === null && this.moves <= this.stats.bestMoves)
       ) {
         this.stats.bestMoves = this.moves;
@@ -2162,10 +2212,77 @@
         }
       }
 
+      // Highlight newly broken personal records immediately on the victory screen
+      const brokenRecords = [];
+      if (isNewBestScore) brokenRecords.push('Pontuação');
+      if (isNewBestTime) brokenRecords.push('Melhor Tempo');
+      if (isNewBestMoves) brokenRecords.push('Menos Jogadas');
+      if (isNewBestStreak) brokenRecords.push('Sequência');
+
+      if (this.dom.winRecordsBanner) {
+        if (brokenRecords.length > 0) {
+          const prefix = brokenRecords.length === 1 ? '🏆 Novo Recorde' : '🏆 Novos Recordes';
+          this.dom.winRecordsBanner.textContent = `${prefix}: ${this.formatPortugueseList(brokenRecords)}!`;
+          this.dom.winRecordsBanner.classList.remove('hidden');
+        } else {
+          this.dom.winRecordsBanner.textContent = '';
+          this.dom.winRecordsBanner.classList.add('hidden');
+        }
+      }
+
       this.dom.winScore.textContent = String(this.score);
+      this.applyWinStatHighlight(
+        this.dom.winStatScore,
+        this.dom.winScoreBadge,
+        this.dom.winScoreMeta,
+        {
+          isNew: isNewBestScore,
+          isTied: isTiedScore,
+          prevLabel: prevBestScore > 0 ? String(prevBestScore) : null,
+          bestLabel: String(this.stats.bestScore),
+        }
+      );
+
       this.dom.winTime.textContent = this.formatTime(this.elapsedSeconds);
+      this.applyWinStatHighlight(
+        this.dom.winStatTime,
+        this.dom.winTimeBadge,
+        this.dom.winTimeMeta,
+        {
+          isNew: isNewBestTime,
+          isTied: isTiedTime,
+          prevLabel: prevBestTimeSec !== null ? this.formatTime(prevBestTimeSec) : null,
+          bestLabel: this.formatTime(this.stats.bestTimeSec),
+        }
+      );
+
       this.dom.winMoves.textContent = String(this.moves);
-      this.dom.winBest.textContent = String(this.stats.bestScore);
+      this.applyWinStatHighlight(
+        this.dom.winStatMoves,
+        this.dom.winMovesBadge,
+        this.dom.winMovesMeta,
+        {
+          isNew: isNewBestMoves,
+          isTied: isTiedMoves,
+          prevLabel: prevBestMoves !== null ? String(prevBestMoves) : null,
+          bestLabel: String(this.stats.bestMoves),
+        }
+      );
+
+      if (this.dom.winStreak) {
+        this.dom.winStreak.textContent = String(this.stats.currentStreak);
+      }
+      this.applyWinStatHighlight(
+        this.dom.winStatStreak,
+        this.dom.winStreakBadge,
+        this.dom.winStreakMeta,
+        {
+          isNew: isNewBestStreak,
+          isTied: isTiedStreak,
+          prevLabel: prevBestStreak > 0 ? String(prevBestStreak) : null,
+          bestLabel: String(this.stats.bestStreak),
+        }
+      );
 
       this.sound.playWin();
 

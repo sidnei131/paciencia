@@ -16,4 +16,4 @@ Jogo clássico de baralho **Paciência (Klondike Solitaire)** desenvolvido em HT
 - **Estatísticas locais e Agenda Diária:** acompanhe recordes (destacando se foram obtidos na **Agenda** ou no **Jogo Livre**) e jogue o desafio único e fixo de hoje ou de qualquer data passada (calendário infinito para o passado, com dias futuros bloqueados e dias já concluídos travados contra repetição), com medalhas de **Ouro** (vencido na data), **Prata** (concluído após a data no mês atual) e **Bronze** (meses/anos anteriores).
 - **Instalável como App (Android e iOS):** suporte completo a PWA (`manifest.webmanifest`, ícones PNG e Service Worker) para jogar em tela cheia e offline.
 - **Temas de mesa:** Esmeralda, Azul Real e Bordô, com sons sintetizados opcionais (Web Audio API) e recorde salvo no navegador.
-- **Animação clássica de vitória** em cascata no `<canvas>`.
+- **Animação clássica de vitória** em cascata no `<canvas>` com destaque imediato de **novos recordes** (pontuação, tempo, jogadas e sequência).

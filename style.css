@@ -923,6 +923,8 @@ body[data-handedness="left"] .waste-pile {
 
 .victory-card {
   text-align: center;
+  max-height: 92vh;
+  overflow-y: auto;
 }
 
 .victory-emblem {
@@ -954,6 +956,31 @@ body[data-handedness="left"] .waste-pile {
   margin-bottom: 20px;
 }
 
+.win-records-banner {
+  margin: -8px auto 14px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #ffe999;
+  background: linear-gradient(135deg, hsla(46, 94%, 56%, 0.28), hsla(36, 86%, 44%, 0.18));
+  border: 1px solid hsla(46, 94%, 72%, 0.72);
+  box-shadow: 0 4px 18px hsla(44, 92%, 52%, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  animation: recordBannerPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes recordBannerPop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .victory-stats {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -962,27 +989,90 @@ body[data-handedness="left"] .waste-pile {
 }
 
 .stat-box {
+  position: relative;
   background: rgba(0, 0, 0, 0.25);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 3px;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-box.is-new-record {
+  background: linear-gradient(160deg, hsla(45, 90%, 54%, 0.24), hsla(38, 78%, 40%, 0.14));
+  border-color: hsla(46, 94%, 70%, 0.78);
+  box-shadow: 0 0 18px hsla(45, 92%, 54%, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  animation: recordCardGlow 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes recordCardGlow {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 hsla(45, 92%, 54%, 0);
+  }
+  65% {
+    transform: scale(1.03);
+    box-shadow: 0 0 24px hsla(45, 92%, 54%, 0.38);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px hsla(45, 92%, 54%, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
 }
 
 .stat-label {
   font-size: 0.7rem;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: rgba(246, 242, 233, 0.6);
+  color: rgba(246, 242, 233, 0.64);
+}
+
+.stat-box.is-new-record .stat-label {
+  color: rgba(255, 244, 210, 0.9);
 }
 
 .stat-value {
-  font-size: 1.25rem;
-  font-weight: 700;
+  font-size: 1.28rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--gold-bright);
+  line-height: 1.15;
+}
+
+.stat-box.is-new-record .stat-value {
+  color: #fff6cf;
+  text-shadow: 0 1px 10px hsla(45, 94%, 60%, 0.45);
+}
+
+.stat-record-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.63rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #1c1402;
+  background: linear-gradient(180deg, hsl(47, 96%, 72%), hsl(40, 88%, 54%));
+  box-shadow: 0 2px 8px hsla(42, 90%, 45%, 0.35);
+}
+
+.stat-meta {
+  font-size: 0.69rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(246, 242, 233, 0.56);
+  line-height: 1.2;
+}
+
+.stat-box.is-new-record .stat-meta {
+  color: #ffe7a3;
 }
 
 .modal-header {
