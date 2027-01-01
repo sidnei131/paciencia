@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.9';
+  const GAME_VERSION = '1.6.0';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -123,6 +123,7 @@
   const STORAGE_KEYS = {
     BEST_SCORE: 'paciencia_best_score_v1',
     SOUND: 'paciencia_sound_v1',
+    MUSIC: 'paciencia_music_v1',
     THEME: 'paciencia_theme_v1',
     DRAW_COUNT: 'paciencia_draw_count_v1',
     HANDEDNESS: 'paciencia_handedness_v1',
@@ -324,6 +325,201 @@
         osc.start(now);
         osc.stop(now + 0.44);
       });
+    }
+  }
+
+  // --------------------------------------------------------------------------
+  // Ambient Background Music Synthesizer (Warm Lounge Rhodes & Pad — Offline)
+  // --------------------------------------------------------------------------
+
+  class BackgroundMusic {
+    constructor() {
+      this.enabled = false;
+      this.ctx = null;
+      this.masterGain = null;
+      this.lowpass = null;
+      this.timer = null;
+      this.stepIndex = 0;
+      this.pausedByVisibility = false;
+      this.stepMs = 430; // ~70 BPM gentle lounge pulse
+
+      // 8-bar relaxing jazz-bossa chord & arpeggio progression (MIDI note numbers)
+      this.bars = [
+        { bass: 48, pad: [55, 59, 64], notes: [64, null, 67, 71, 74, null, 71, 67] }, // Cmaj7
+        { bass: 48, pad: [55, 59, 62], notes: [67, null, 71, 74, 76, null, 74, 71] }, // Cmaj9
+        { bass: 45, pad: [52, 55, 59], notes: [64, null, 67, 71, 72, null, 69, 64] }, // Am9
+        { bass: 45, pad: [52, 55, 60], notes: [67, null, 69, 72, 71, null, 67, 64] }, // Am7
+        { bass: 41, pad: [48, 52, 57], notes: [60, null, 64, 69, 72, null, 69, 64] }, // Fmaj7
+        { bass: 41, pad: [48, 52, 55], notes: [64, null, 67, 69, 71, null, 69, 67] }, // Fmaj9
+        { bass: 50, pad: [57, 60, 64], notes: [62, null, 65, 69, 72, null, 69, 65] }, // Dm9
+        { bass: 43, pad: [50, 53, 59], notes: [64, null, 62, 59, 62, null, 65, 62] }, // G13 -> G7
+      ];
+    }
+
+    midiToFreq(midi) {
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    ensureGraph() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.lowpass = this.ctx.createBiquadFilter();
+        this.lowpass.type = 'lowpass';
+        this.lowpass.frequency.setValueAtTime(1450, this.ctx.currentTime);
+        this.lowpass.Q.setValueAtTime(0.55, this.ctx.currentTime);
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
+
+        this.lowpass.connect(this.masterGain).connect(this.ctx.destination);
+      }
+      return this.ctx;
+    }
+
+    playPadChord(ctx, bar) {
+      const now = ctx.currentTime + 0.02;
+      const barDur = (this.stepMs * 8) / 1000;
+
+      // Warm muted acoustic bass root note
+      const bassOsc = ctx.createOscillator();
+      const bassGain = ctx.createGain();
+      bassOsc.type = 'triangle';
+      bassOsc.frequency.setValueAtTime(this.midiToFreq(bar.bass), now);
+      bassGain.gain.setValueAtTime(0.0001, now);
+      bassGain.gain.linearRampToValueAtTime(0.22, now + 0.045);
+      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(2.2, barDur * 0.8));
+      bassOsc.connect(bassGain).connect(this.lowpass);
+      bassOsc.start(now);
+      bassOsc.stop(now + barDur);
+
+      // Soft warm felt pad voices
+      bar.pad.forEach((midi, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
+        osc.detune.setValueAtTime((idx - 1) * 3.5, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(0.095, now + 0.75);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.25);
+        osc.connect(gain).connect(this.lowpass);
+        osc.start(now);
+        osc.stop(now + barDur + 0.3);
+      });
+    }
+
+    playMelodyNote(ctx, midi, stepInBar) {
+      const now = ctx.currentTime + 0.02;
+      const freq = this.midiToFreq(midi);
+      const accent = stepInBar === 0 || stepInBar === 4 ? 1.0 : 0.78;
+
+      // Warm Rhodes-style chime: pure sine fundamental + gentle 2nd harmonic
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
+      const gain1 = ctx.createGain();
+      const gain2 = ctx.createGain();
+
+      osc1.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, now);
+      gain1.gain.setValueAtTime(0.0001, now);
+      gain1.gain.linearRampToValueAtTime(0.16 * accent, now + 0.024);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(freq * 2, now);
+      gain2.gain.setValueAtTime(0.0001, now);
+      gain2.gain.linearRampToValueAtTime(0.028 * accent, now + 0.018);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+      osc1.connect(gain1).connect(this.lowpass);
+      osc2.connect(gain2).connect(this.lowpass);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + 1.2);
+      osc2.stop(now + 0.42);
+    }
+
+    tick() {
+      if (!this.enabled || this.pausedByVisibility || !this.ctx) return;
+      if (this.ctx.state !== 'running') return;
+
+      const totalSteps = this.bars.length * 8;
+      const idx = this.stepIndex % totalSteps;
+      const bar = this.bars[Math.floor(idx / 8)];
+      const stepInBar = idx % 8;
+
+      if (stepInBar === 0) {
+        this.playPadChord(this.ctx, bar);
+      }
+      const note = bar.notes[stepInBar];
+      if (note !== null && note !== undefined) {
+        this.playMelodyNote(this.ctx, note, stepInBar);
+      }
+
+      this.stepIndex = (idx + 1) % totalSteps;
+    }
+
+    start() {
+      if (!this.enabled || this.pausedByVisibility) return;
+      const ctx = this.ensureGraph();
+      if (!ctx) return;
+
+      const beginLoop = () => {
+        if (!this.enabled || this.pausedByVisibility || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+        this.masterGain.gain.linearRampToValueAtTime(0.11, now + 0.55);
+
+        if (!this.timer) {
+          this.tick();
+          this.timer = setInterval(() => this.tick(), this.stepMs);
+        }
+      };
+
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(beginLoop).catch(() => {});
+      } else {
+        beginLoop();
+      }
+    }
+
+    stop(fadeSec = 0.28) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      if (this.ctx && this.masterGain) {
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
+        this.masterGain.gain.exponentialRampToValueAtTime(0.0001, now + fadeSec);
+      }
+    }
+
+    setEnabled(enabled) {
+      this.enabled = Boolean(enabled);
+      if (this.enabled) {
+        this.pausedByVisibility = false;
+        this.start();
+      } else {
+        this.stop();
+      }
+    }
+
+    pause() {
+      this.pausedByVisibility = true;
+      this.stop(0.18);
+    }
+
+    resume() {
+      this.pausedByVisibility = false;
+      if (this.enabled) {
+        this.start();
+      }
     }
   }
 
@@ -999,6 +1195,7 @@
   class SolitaireGame {
     constructor() {
       this.sound = new SoundFX();
+      this.music = new BackgroundMusic();
       this.deckGenerator = new SolvableDeckGenerator();
 
       // DOM References
@@ -1026,6 +1223,7 @@
         installModal: document.getElementById('install-modal'),
         btnCloseInstall: document.getElementById('btn-close-install'),
         btnTheme: document.getElementById('btn-theme'),
+        btnMusic: document.getElementById('btn-music'),
         btnSound: document.getElementById('btn-sound'),
         btnRules: document.getElementById('btn-rules'),
         btnCloseRules: document.getElementById('btn-close-rules'),
@@ -1099,6 +1297,8 @@
       this.drawCount = Number(localStorage.getItem(STORAGE_KEYS.DRAW_COUNT)) === 3 ? 3 : 1;
       const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND);
       this.sound.enabled = savedSound === null ? true : savedSound === 'true';
+      const savedMusic = localStorage.getItem(STORAGE_KEYS.MUSIC);
+      this.music.enabled = savedMusic === 'true';
       const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
       this.themeIndex = Math.max(0, THEMES.indexOf(savedTheme || 'emerald'));
       this.handedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS) === 'left' ? 'left' : 'right';
@@ -1425,6 +1625,12 @@
       document.body.dataset.theme = THEMES[this.themeIndex];
       document.body.dataset.handedness = this.handedness;
       this.dom.btnSound.setAttribute('aria-pressed', String(this.sound.enabled));
+      if (this.dom.btnMusic) {
+        this.dom.btnMusic.setAttribute('aria-pressed', String(this.music.enabled));
+        this.dom.btnMusic.title = this.music.enabled
+          ? 'Música de fundo: Ligada'
+          : 'Música de fundo: Desligada';
+      }
       this.dom.btnDraw1.classList.toggle('active', this.drawCount === 1);
       this.dom.btnDraw3.classList.toggle('active', this.drawCount === 3);
       if (this.dom.btnHandedness) {
@@ -2423,7 +2629,7 @@
       const brokenRecords = [];
       if (isNewBestScore) brokenRecords.push('Pontuação');
       if (isNewBestTime) brokenRecords.push('Melhor Tempo');
-      if (isNewBestMoves) brokenRecords.push('Menos Jogadas');
+      if (isNewBestMoves) brokenRecords.push('Melhor Movimento');
       if (isNewBestStreak) brokenRecords.push('Sequência');
 
       if (this.dom.winRecordsBanner) {
@@ -3468,6 +3674,30 @@
         this.showToast(THEME_NAMES[theme]);
       });
 
+      // Background Music Toggle (On/Off)
+      if (this.dom.btnMusic) {
+        this.dom.btnMusic.addEventListener('click', () => {
+          const next = !this.music.enabled;
+          this.music.setEnabled(next);
+          localStorage.setItem(STORAGE_KEYS.MUSIC, String(next));
+          this.applyPreferencesToUI();
+          this.showToast(next ? 'Música de fundo: Ligada' : 'Música de fundo: Desligada');
+        });
+      }
+
+      // If music was saved as ON, start it seamlessly on the first user gesture (browser autoplay policy)
+      const unlockSavedMusic = () => {
+        if (this.music.enabled && !this.music.timer && !document.hidden) {
+          this.music.start();
+        }
+        window.removeEventListener('pointerdown', unlockSavedMusic);
+        window.removeEventListener('keydown', unlockSavedMusic);
+      };
+      if (this.music.enabled) {
+        window.addEventListener('pointerdown', unlockSavedMusic);
+        window.addEventListener('keydown', unlockSavedMusic);
+      }
+
       // Sound Toggle
       this.dom.btnSound.addEventListener('click', () => {
         this.sound.enabled = !this.sound.enabled;
@@ -3565,23 +3795,28 @@
         resizeRaf = requestAnimationFrame(() => this.render());
       });
 
-      // Auto-save active match & pause/resume clock when switching apps/tabs or closing
+      // Auto-save active match & pause/resume clock and music when switching apps/tabs or closing
       if (typeof document.addEventListener === 'function') {
         document.addEventListener('visibilitychange', () => {
           if (document.hidden) {
             this.stopTimer();
             this.saveActiveGame();
-          } else if (this.timerStarted && !this.hasWon && !this.autoCompleting && !this.timerInterval) {
-            this.timerInterval = setInterval(() => {
-              this.elapsedSeconds += 1;
-              this.updateHUD();
-            }, 1000);
+            this.music.pause();
+          } else {
+            if (this.timerStarted && !this.hasWon && !this.autoCompleting && !this.timerInterval) {
+              this.timerInterval = setInterval(() => {
+                this.elapsedSeconds += 1;
+                this.updateHUD();
+              }, 1000);
+            }
+            this.music.resume();
           }
         });
       }
       window.addEventListener('pagehide', () => {
         this.stopTimer();
         this.saveActiveGame();
+        this.music.pause();
       });
     }
 

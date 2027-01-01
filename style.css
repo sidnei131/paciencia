@@ -308,6 +308,20 @@ body {
   display: none;
 }
 
+#btn-music[aria-pressed="true"] .icon-music-off {
+  display: none;
+}
+
+#btn-music[aria-pressed="false"] .icon-music-on {
+  display: none;
+}
+
+#btn-music[aria-pressed="true"] {
+  background: hsla(43, 66%, 54%, 0.22);
+  border-color: hsla(44, 80%, 72%, 0.58);
+  color: #ffe8a3;
+}
+
 /* ==========================================================================
    Game Board Stage & Piles
    ========================================================================== */
