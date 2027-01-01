@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.1';
+  const GAME_VERSION = '1.5.2';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -189,11 +189,16 @@
     return pa.day - pb.day;
   }
 
-  // Gold: won on its exact date; Silver: completed after today (future date); Bronze: past date completed
+  // Gold: won on its exact date; Silver: completed after its date (current month); Bronze: past months/years
   function computeDailyMedal(challengeKey, todayKey = getLocalTodayKey()) {
     const cmp = compareDateKeys(challengeKey, todayKey);
+    if (cmp > 0) return null;
     if (cmp === 0) return 'gold';
-    if (cmp > 0) return 'silver';
+    const pa = parseDateKey(challengeKey);
+    const pb = parseDateKey(todayKey);
+    if (pa && pb && pa.year === pb.year && pa.monthIndex === pb.monthIndex) {
+      return 'silver';
+    }
     return 'bronze';
   }
 
@@ -602,6 +607,7 @@
         3: Math.floor(Math.random() * 16),
       };
       this.prefetched = { 1: null, 3: null };
+      this.dailyCache = {};
       this.prefetchTimer = null;
     }
 
@@ -951,22 +957,27 @@
       return h >>> 0;
     }
 
-    dailySolvableDeck(dateKey, drawCount) {
-      const mode = drawCount === 3 ? 3 : 1;
-      const maxNodes = mode === 1 ? 1200 : 2000;
-      const baseSeed = this.hashStringToSeed(`paciencia-daily:${dateKey}:draw${mode}`);
+    // One unique, fixed, immutable solvable deal per calendar day (verified for both Draw 3 and Draw 1)
+    dailySolvableDeck(dateKey) {
+      if (this.dailyCache[dateKey]) {
+        return this.decodeDeck(this.dailyCache[dateKey]);
+      }
 
-      for (let attempt = 0; attempt < 28; attempt++) {
+      const baseSeed = this.hashStringToSeed(`paciencia-daily-fixed:${dateKey}`);
+      for (let attempt = 0; attempt < 40; attempt++) {
         const seed = (baseSeed + Math.imul(attempt, 7919)) >>> 0;
         const rawDeck = this.createRawDeck(this.mulberry32(seed));
-        if (this.isRawDeckSolvable(rawDeck, mode, maxNodes)) {
+        if (this.isRawDeckSolvable(rawDeck, 3, 2000) && this.isRawDeckSolvable(rawDeck, 1, 1200)) {
+          this.dailyCache[dateKey] = rawDeck;
           return this.decodeDeck(rawDeck);
         }
       }
 
-      const seeds = this.fallbackSeeds[mode] || this.fallbackSeeds[1];
-      const fallbackSeed = seeds[baseSeed % seeds.length];
-      return this.decodeDeck(this.createRawDeck(this.mulberry32(fallbackSeed)));
+      const dualVerifiedFallbacks = [1001, 1075, 1223, 1297, 1445, 1593, 1741, 1815, 1852, 2037, 2074, 2111, 2148];
+      const fallbackSeed = dualVerifiedFallbacks[baseSeed % dualVerifiedFallbacks.length];
+      const fallbackDeck = this.createRawDeck(this.mulberry32(fallbackSeed));
+      this.dailyCache[dateKey] = fallbackDeck;
+      return this.decodeDeck(fallbackDeck);
     }
 
     schedulePrefetch(drawCount) {
@@ -1031,9 +1042,13 @@
         panelStats: document.getElementById('panel-stats'),
         panelCalendar: document.getElementById('panel-calendar'),
         statBestScore: document.getElementById('stat-best-score'),
+        statBestScoreMode: document.getElementById('stat-best-score-mode'),
         statBestTime: document.getElementById('stat-best-time'),
+        statBestTimeMode: document.getElementById('stat-best-time-mode'),
         statBestMoves: document.getElementById('stat-best-moves'),
+        statBestMovesMode: document.getElementById('stat-best-moves-mode'),
         statWinRate: document.getElementById('stat-win-rate'),
+        statWinSplit: document.getElementById('stat-win-split'),
         statGamesPlayed: document.getElementById('stat-games-played'),
         statGamesWon: document.getElementById('stat-games-won'),
         statCurrentStreak: document.getElementById('stat-current-streak'),
@@ -1130,11 +1145,19 @@
       return {
         gamesPlayed: 0,
         gamesWon: 0,
+        dailyWins: 0,
+        freeWins: 0,
         currentStreak: 0,
         bestStreak: 0,
         bestScore: Number.isFinite(legacyBest) ? legacyBest : 0,
+        bestScoreMode: null,
+        bestScoreDate: null,
         bestTimeSec: null,
+        bestTimeMode: null,
+        bestTimeDate: null,
         bestMoves: null,
+        bestMovesMode: null,
+        bestMovesDate: null,
         totalWinScore: 0,
         totalPlayTimeSec: 0,
       };
@@ -1245,12 +1268,17 @@
 
     createShuffledDeck(dailyDateKey = null) {
       if (dailyDateKey) {
-        return this.deckGenerator.dailySolvableDeck(dailyDateKey, this.drawCount);
+        return this.deckGenerator.dailySolvableDeck(dailyDateKey);
       }
       return this.deckGenerator.nextSolvableDeck(this.drawCount);
     }
 
     startDailyChallenge(dateKey) {
+      const todayKey = getLocalTodayKey();
+      if (!dateKey || compareDateKeys(dateKey, todayKey) > 0) {
+        this.showToast('Não é possível jogar datas futuras.');
+        return;
+      }
       this.newGame(dateKey);
       if (this.dom.statsModal) this.dom.statsModal.classList.add('hidden');
       this.showToast(`Desafio diário: ${formatDateBR(dateKey)}`);
@@ -1264,6 +1292,10 @@
     }
 
     newGame(dailyDateKey = null, overrideDeck = null) {
+      if (dailyDateKey && compareDateKeys(dailyDateKey, getLocalTodayKey()) > 0) {
+        this.showToast('Não é possível jogar datas futuras.');
+        return;
+      }
       this.flushAbandonedGameStats();
       this.stopTimer();
       if (this.autoCompleteTimer) {
@@ -1994,6 +2026,7 @@
 
     recordDailyVictory(dateKey, todayKey = getLocalTodayKey()) {
       const earnedTier = computeDailyMedal(dateKey, todayKey);
+      if (!earnedTier) return null;
       const existing = this.dailyRecords[dateKey];
       const keepTier =
         existing && MEDAL_RANK[existing.tier] > MEDAL_RANK[earnedTier]
@@ -2031,19 +2064,45 @@
       }
       this.updateHUD();
 
-      // Update local player statistics
+      // Update local player statistics (with Agenda vs Jogo Livre record attribution)
+      const mode = this.activeDailyKey ? 'daily' : 'free';
+      const modeDate = this.activeDailyKey || null;
       this.stats.gamesWon += 1;
+      if (mode === 'daily') {
+        this.stats.dailyWins = (this.stats.dailyWins || 0) + 1;
+      } else {
+        this.stats.freeWins = (this.stats.freeWins || 0) + 1;
+      }
       this.stats.currentStreak += 1;
       this.stats.bestStreak = Math.max(this.stats.bestStreak, this.stats.currentStreak);
-      this.stats.bestScore = Math.max(this.stats.bestScore, this.score);
-      this.stats.bestTimeSec =
-        this.stats.bestTimeSec === null
-          ? this.elapsedSeconds
-          : Math.min(this.stats.bestTimeSec, this.elapsedSeconds);
-      this.stats.bestMoves =
-        this.stats.bestMoves === null
-          ? this.moves
-          : Math.min(this.stats.bestMoves, this.moves);
+
+      if (
+        this.score > this.stats.bestScore ||
+        (this.stats.bestScoreMode === null && this.score >= this.stats.bestScore)
+      ) {
+        this.stats.bestScore = this.score;
+        this.stats.bestScoreMode = mode;
+        this.stats.bestScoreDate = modeDate;
+      }
+      if (
+        this.stats.bestTimeSec === null ||
+        this.elapsedSeconds < this.stats.bestTimeSec ||
+        (this.stats.bestTimeMode === null && this.elapsedSeconds <= this.stats.bestTimeSec)
+      ) {
+        this.stats.bestTimeSec = this.elapsedSeconds;
+        this.stats.bestTimeMode = mode;
+        this.stats.bestTimeDate = modeDate;
+      }
+      if (
+        this.stats.bestMoves === null ||
+        this.moves < this.stats.bestMoves ||
+        (this.stats.bestMovesMode === null && this.moves <= this.stats.bestMoves)
+      ) {
+        this.stats.bestMoves = this.moves;
+        this.stats.bestMovesMode = mode;
+        this.stats.bestMovesDate = modeDate;
+      }
+
       this.stats.totalWinScore += this.score;
       this.stats.totalPlayTimeSec += this.elapsedSeconds;
       this.gameTimeFlushed = true;
@@ -2058,14 +2117,14 @@
         if (this.dom.victorySubtitle) {
           this.dom.victorySubtitle.textContent = `Desafio de ${formatDateBR(this.activeDailyKey)} concluído!`;
         }
-        if (this.dom.winMedalBanner) {
+        if (tier && this.dom.winMedalBanner) {
           const icon = tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : '🥉';
           const reason =
             tier === 'gold'
               ? 'vencido na data'
               : tier === 'silver'
-              ? 'concluído após o dia atual'
-              : 'jogo passado concluído';
+              ? 'concluído após a data no mês atual'
+              : 'jogo de mês passado concluído';
           this.dom.winMedalBanner.textContent = `${icon} Medalha de ${MEDAL_LABELS[tier]} (${reason})`;
           this.dom.winMedalBanner.className = `win-medal-banner ${tier}`;
         }
@@ -2122,6 +2181,20 @@
       }
     }
 
+    renderRecordBadge(el, mode, dateKey) {
+      if (!el) return;
+      if (mode === 'daily') {
+        el.textContent = dateKey ? `Agenda • ${formatDateBR(dateKey)}` : 'Agenda';
+        el.className = 'record-mode-badge mode-daily';
+      } else if (mode === 'free') {
+        el.textContent = 'Jogo Livre';
+        el.className = 'record-mode-badge mode-free';
+      } else {
+        el.textContent = '';
+        el.className = 'record-mode-badge hidden';
+      }
+    }
+
     renderStatsPanel() {
       const s = this.stats;
       const winRate = s.gamesPlayed > 0 ? Math.round((s.gamesWon / s.gamesPlayed) * 100) : 0;
@@ -2129,13 +2202,22 @@
       const medals = this.getMedalCounts();
 
       if (this.dom.statBestScore) this.dom.statBestScore.textContent = String(s.bestScore || 0);
+      this.renderRecordBadge(this.dom.statBestScoreMode, s.bestScoreMode, s.bestScoreDate);
+
       if (this.dom.statBestTime) {
         this.dom.statBestTime.textContent = s.bestTimeSec === null ? '--:--' : this.formatTime(s.bestTimeSec);
       }
+      this.renderRecordBadge(this.dom.statBestTimeMode, s.bestTimeMode, s.bestTimeDate);
+
       if (this.dom.statBestMoves) {
         this.dom.statBestMoves.textContent = s.bestMoves === null ? '--' : String(s.bestMoves);
       }
+      this.renderRecordBadge(this.dom.statBestMovesMode, s.bestMovesMode, s.bestMovesDate);
+
       if (this.dom.statWinRate) this.dom.statWinRate.textContent = `${winRate}%`;
+      if (this.dom.statWinSplit) {
+        this.dom.statWinSplit.textContent = `Agenda: ${s.dailyWins || 0} • Livre: ${s.freeWins || 0}`;
+      }
       if (this.dom.statGamesPlayed) this.dom.statGamesPlayed.textContent = String(s.gamesPlayed);
       if (this.dom.statGamesWon) this.dom.statGamesWon.textContent = String(s.gamesWon);
       if (this.dom.statCurrentStreak) this.dom.statCurrentStreak.textContent = String(s.currentStreak);
@@ -2160,6 +2242,16 @@
         month -= 12;
         year += 1;
       }
+
+      // Infinite past navigation allowed; never advance beyond the current local month/year
+      const now = new Date();
+      const maxYear = now.getFullYear();
+      const maxMonth = now.getMonth();
+      if (year > maxYear || (year === maxYear && month > maxMonth)) {
+        year = maxYear;
+        month = maxMonth;
+      }
+
       this.calViewYear = year;
       this.calViewMonth = month;
       this.renderCalendar();
@@ -2175,15 +2267,31 @@
 
     renderCalendar() {
       if (!this.dom.calGrid) return;
+      const now = new Date();
+      const maxYear = now.getFullYear();
+      const maxMonth = now.getMonth();
+      if (this.calViewYear > maxYear || (this.calViewYear === maxYear && this.calViewMonth > maxMonth)) {
+        this.calViewYear = maxYear;
+        this.calViewMonth = maxMonth;
+      }
+
       const year = this.calViewYear;
       const month = this.calViewMonth;
       const todayKey = getLocalTodayKey();
+
+      if (!this.calSelectedKey || compareDateKeys(this.calSelectedKey, todayKey) > 0) {
+        this.calSelectedKey = todayKey;
+      }
+
+      const atMaxMonth = year === maxYear && month === maxMonth;
+      if (this.dom.calNextMonth) this.dom.calNextMonth.disabled = atMaxMonth;
+      if (this.dom.calNextYear) this.dom.calNextYear.disabled = atMaxMonth;
 
       if (this.dom.calMonthLabel) {
         this.dom.calMonthLabel.textContent = `${MONTH_NAMES_PT[month]} ${year}`;
       }
 
-      // Compute first weekday & days in month safely for any year (even year 0..99 via setFullYear)
+      // Compute first weekday & days in month safely for any past year (even year 0..99 via setFullYear)
       const firstDate = new Date(2000, month, 1);
       firstDate.setFullYear(year);
       const firstWeekday = firstDate.getDay();
@@ -2203,12 +2311,23 @@
 
       for (let day = 1; day <= daysInMonth; day++) {
         const key = formatDateKey(year, month, day);
-        const record = this.dailyRecords[key];
+        const isFuture = compareDateKeys(key, todayKey) > 0;
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'cal-day';
         btn.dataset.dateKey = key;
 
+        if (isFuture) {
+          btn.disabled = true;
+          btn.classList.add('is-future');
+          btn.setAttribute('aria-disabled', 'true');
+          btn.title = `${formatDateBR(key)} — Data futura indisponível`;
+          btn.innerHTML = `<span>${day}</span>`;
+          this.dom.calGrid.appendChild(btn);
+          continue;
+        }
+
+        const record = this.dailyRecords[key];
         if (key === todayKey) btn.classList.add('is-today');
         if (key === this.calSelectedKey) btn.classList.add('is-selected');
 
@@ -2241,7 +2360,11 @@
     }
 
     updateSelectedDayBar(todayKey = getLocalTodayKey()) {
-      const key = this.calSelectedKey || todayKey;
+      let key = this.calSelectedKey || todayKey;
+      if (compareDateKeys(key, todayKey) > 0) {
+        key = todayKey;
+        this.calSelectedKey = todayKey;
+      }
       const record = this.dailyRecords[key];
       const prospective = computeDailyMedal(key, todayKey);
       const isToday = key === todayKey;
@@ -2259,12 +2382,13 @@
             prospective === 'gold'
               ? 'Vencendo hoje vale Ouro'
               : prospective === 'silver'
-              ? 'Data futura • vale Prata'
-              : 'Jogo passado • vale Bronze';
-          this.dom.calDayStatus.textContent = `Partida solucionável • ${hint}`;
+              ? 'Mês atual (após a data) • vale Prata'
+              : 'Mês passado • vale Bronze';
+          this.dom.calDayStatus.textContent = `Partida fixa solucionável • ${hint}`;
         }
       }
       if (this.dom.btnPlayDaily) {
+        this.dom.btnPlayDaily.disabled = false;
         this.dom.btnPlayDaily.textContent = record ? 'Jogar Novamente' : 'Jogar Dia';
       }
     }
@@ -2293,11 +2417,19 @@
       this.stats = {
         gamesPlayed: 0,
         gamesWon: 0,
+        dailyWins: 0,
+        freeWins: 0,
         currentStreak: 0,
         bestStreak: 0,
         bestScore: 0,
+        bestScoreMode: null,
+        bestScoreDate: null,
         bestTimeSec: null,
+        bestTimeMode: null,
+        bestTimeDate: null,
         bestMoves: null,
+        bestMovesMode: null,
+        bestMovesDate: null,
         totalWinScore: 0,
         totalPlayTimeSec: 0,
       };

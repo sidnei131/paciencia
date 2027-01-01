@@ -1207,6 +1207,36 @@ kbd {
   line-height: 1.15;
 }
 
+.record-mode-badge {
+  align-self: flex-start;
+  margin-top: 3px;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  line-height: 1.25;
+}
+
+.record-mode-badge.mode-daily {
+  background: hsla(44, 84%, 58%, 0.2);
+  border: 1px solid hsla(44, 84%, 66%, 0.5);
+  color: #ffe28a;
+}
+
+.record-mode-badge.mode-free {
+  background: hsla(152, 56%, 44%, 0.24);
+  border: 1px solid hsla(152, 58%, 58%, 0.45);
+  color: #a8f0c8;
+}
+
+.record-subtext {
+  margin-top: 3px;
+  font-size: 0.7rem;
+  color: rgba(246, 242, 233, 0.66);
+  font-variant-numeric: tabular-nums;
+}
+
 .stats-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1418,6 +1448,22 @@ kbd {
   outline: 2px solid #ffffff;
   outline-offset: 1px;
   z-index: 2;
+}
+
+.cal-day.is-future,
+.cal-day:disabled {
+  opacity: 0.28;
+  cursor: not-allowed;
+  background: rgba(0, 0, 0, 0.14);
+  border-color: rgba(255, 255, 255, 0.05);
+  transform: none;
+}
+
+.cal-day.is-future:hover,
+.cal-day:disabled:hover {
+  transform: none;
+  border-color: rgba(255, 255, 255, 0.05);
+  background: rgba(0, 0, 0, 0.14);
 }
 
 /* Medal Day Highlights: Gold (won on date), Silver (completed after today), Bronze (past date completed) */
