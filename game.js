@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.2';
+  const GAME_VERSION = '1.5.3';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1273,10 +1273,18 @@
       return this.deckGenerator.nextSolvableDeck(this.drawCount);
     }
 
+    isDailyCompleted(dateKey) {
+      return Boolean(dateKey && this.dailyRecords && this.dailyRecords[dateKey]);
+    }
+
     startDailyChallenge(dateKey) {
       const todayKey = getLocalTodayKey();
       if (!dateKey || compareDateKeys(dateKey, todayKey) > 0) {
         this.showToast('Não é possível jogar datas futuras.');
+        return;
+      }
+      if (this.isDailyCompleted(dateKey)) {
+        this.showToast('Este desafio diário já foi concluído e não pode ser jogado novamente.');
         return;
       }
       this.newGame(dateKey);
@@ -1286,6 +1294,10 @@
 
     restartGame() {
       if (!this.initialDeck || this.initialDeck.length !== 52) return;
+      if (this.activeDailyKey && (this.hasWon || this.isDailyCompleted(this.activeDailyKey))) {
+        this.showToast('Desafio diário já concluído não pode ser reiniciado.');
+        return;
+      }
       if (this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon)) return;
       this.newGame(this.activeDailyKey, this.initialDeck);
       this.showToast('Partida reiniciada');
@@ -1294,6 +1306,10 @@
     newGame(dailyDateKey = null, overrideDeck = null) {
       if (dailyDateKey && compareDateKeys(dailyDateKey, getLocalTodayKey()) > 0) {
         this.showToast('Não é possível jogar datas futuras.');
+        return;
+      }
+      if (dailyDateKey && this.isDailyCompleted(dailyDateKey)) {
+        this.showToast('Este desafio diário já foi concluído e não pode ser jogado novamente.');
         return;
       }
       this.flushAbandonedGameStats();
@@ -1397,8 +1413,13 @@
         this.dom.btnRedo.disabled = this.redoHistory.length === 0 || this.autoCompleting || this.hasWon;
       }
       if (this.dom.btnRestart) {
+        const completedDailyLocked = Boolean(
+          this.activeDailyKey && (this.hasWon || this.isDailyCompleted(this.activeDailyKey))
+        );
         this.dom.btnRestart.disabled =
-          this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon);
+          this.autoCompleting ||
+          completedDailyLocked ||
+          (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon);
       }
     }
 
@@ -2028,26 +2049,19 @@
       const earnedTier = computeDailyMedal(dateKey, todayKey);
       if (!earnedTier) return null;
       const existing = this.dailyRecords[dateKey];
-      const keepTier =
-        existing && MEDAL_RANK[existing.tier] > MEDAL_RANK[earnedTier]
-          ? existing.tier
-          : earnedTier;
+      if (existing) {
+        return existing.tier;
+      }
 
       this.dailyRecords[dateKey] = {
-        tier: keepTier,
-        bestScore: Math.max(existing?.bestScore || 0, this.score),
-        bestTimeSec:
-          existing && existing.bestTimeSec !== null && existing.bestTimeSec !== undefined
-            ? Math.min(existing.bestTimeSec, this.elapsedSeconds)
-            : this.elapsedSeconds,
-        bestMoves:
-          existing && existing.bestMoves !== null && existing.bestMoves !== undefined
-            ? Math.min(existing.bestMoves, this.moves)
-            : this.moves,
+        tier: earnedTier,
+        bestScore: this.score,
+        bestTimeSec: this.elapsedSeconds,
+        bestMoves: this.moves,
         completedOn: todayKey,
       };
       this.saveDailyRecords();
-      return keepTier;
+      return earnedTier;
     }
 
     handleVictory() {
@@ -2349,9 +2363,11 @@
           this.calSelectedKey = key;
           this.renderCalendar();
         });
-        btn.addEventListener('dblclick', () => {
-          this.startDailyChallenge(key);
-        });
+        if (!record) {
+          btn.addEventListener('dblclick', () => {
+            this.startDailyChallenge(key);
+          });
+        }
 
         this.dom.calGrid.appendChild(btn);
       }
@@ -2388,8 +2404,15 @@
         }
       }
       if (this.dom.btnPlayDaily) {
-        this.dom.btnPlayDaily.disabled = false;
-        this.dom.btnPlayDaily.textContent = record ? 'Jogar Novamente' : 'Jogar Dia';
+        if (record) {
+          this.dom.btnPlayDaily.disabled = true;
+          this.dom.btnPlayDaily.textContent = 'Já Concluído';
+          this.dom.btnPlayDaily.title = 'Desafios concluídos não podem ser repetidos';
+        } else {
+          this.dom.btnPlayDaily.disabled = false;
+          this.dom.btnPlayDaily.textContent = 'Jogar Dia';
+          this.dom.btnPlayDaily.title = 'Iniciar desafio deste dia';
+        }
       }
     }
 
@@ -2974,7 +2997,11 @@
         this.drawCount = count;
         localStorage.setItem(STORAGE_KEYS.DRAW_COUNT, String(count));
         this.applyPreferencesToUI();
-        this.newGame(this.activeDailyKey);
+        const nextDaily =
+          this.activeDailyKey && !this.hasWon && !this.isDailyCompleted(this.activeDailyKey)
+            ? this.activeDailyKey
+            : null;
+        this.newGame(nextDaily);
         this.showToast(count === 1 ? 'Modo alterado: comprar 1 carta' : 'Modo alterado: comprar 3 cartas');
       };
       this.dom.btnDraw1.addEventListener('click', () => setDrawMode(1));
