@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.0';
+  const GAME_VERSION = '1.5.1';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1002,6 +1002,7 @@
         btnUndo: document.getElementById('btn-undo'),
         btnRedo: document.getElementById('btn-redo'),
         btnHint: document.getElementById('btn-hint'),
+        btnRestart: document.getElementById('btn-restart'),
         btnNewGame: document.getElementById('btn-new-game'),
         btnDraw1: document.getElementById('btn-draw-1'),
         btnDraw3: document.getElementById('btn-draw-3'),
@@ -1255,7 +1256,14 @@
       this.showToast(`Desafio diário: ${formatDateBR(dateKey)}`);
     }
 
-    newGame(dailyDateKey = null) {
+    restartGame() {
+      if (!this.initialDeck || this.initialDeck.length !== 52) return;
+      if (this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon)) return;
+      this.newGame(this.activeDailyKey, this.initialDeck);
+      this.showToast('Partida reiniciada');
+    }
+
+    newGame(dailyDateKey = null, overrideDeck = null) {
       this.flushAbandonedGameStats();
       this.stopTimer();
       if (this.autoCompleteTimer) {
@@ -1269,7 +1277,10 @@
       this.activeDailyKey = dailyDateKey || null;
       this.updateDailyBadge();
 
-      const deck = this.createShuffledDeck(this.activeDailyKey);
+      const deck = overrideDeck
+        ? this.cloneCards(overrideDeck)
+        : this.createShuffledDeck(this.activeDailyKey);
+      this.initialDeck = this.cloneCards(deck);
       this.stock = [];
       this.waste = [];
       this.foundations = [[], [], [], []];
@@ -1352,6 +1363,10 @@
       this.dom.btnUndo.disabled = this.history.length === 0 || this.autoCompleting || this.hasWon;
       if (this.dom.btnRedo) {
         this.dom.btnRedo.disabled = this.redoHistory.length === 0 || this.autoCompleting || this.hasWon;
+      }
+      if (this.dom.btnRestart) {
+        this.dom.btnRestart.disabled =
+          this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon);
       }
     }
 
@@ -2748,6 +2763,9 @@
         this.dom.btnRedo.addEventListener('click', () => this.redo());
       }
       this.dom.btnHint.addEventListener('click', () => this.showHint());
+      if (this.dom.btnRestart) {
+        this.dom.btnRestart.addEventListener('click', () => this.restartGame());
+      }
       this.dom.btnNewGame.addEventListener('click', () => this.newGame(null));
       this.dom.btnPlayAgain.addEventListener('click', () => this.newGame(null));
       this.dom.btnAutoComplete.addEventListener('click', () => this.runAutoComplete());
@@ -2931,9 +2949,12 @@
           } else if (key === 'h') {
             e.preventDefault();
             this.showHint();
+          } else if (key === 'r') {
+            e.preventDefault();
+            this.restartGame();
           } else if (key === 'n') {
             e.preventDefault();
-            this.newGame();
+            this.newGame(null);
           } else if (e.code === 'Space') {
             e.preventDefault();
             this.drawFromStock();
