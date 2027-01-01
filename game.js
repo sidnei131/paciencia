@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.6.0';
+  const GAME_VERSION = '1.6.1';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -124,6 +124,7 @@
     BEST_SCORE: 'paciencia_best_score_v1',
     SOUND: 'paciencia_sound_v1',
     MUSIC: 'paciencia_music_v1',
+    MUSIC_TRACK: 'paciencia_music_track_v1',
     THEME: 'paciencia_theme_v1',
     DRAW_COUNT: 'paciencia_draw_count_v1',
     HANDEDNESS: 'paciencia_handedness_v1',
@@ -329,35 +330,152 @@
   }
 
   // --------------------------------------------------------------------------
-  // Ambient Background Music Synthesizer (Warm Lounge Rhodes & Pad — Offline)
+  // Multi-Track Background Music Synthesizer (Web Audio API — 100% Offline)
   // --------------------------------------------------------------------------
+
+  const MUSIC_TRACK_LABELS = {
+    off: 'Desligada',
+    lounge: 'Bossa Lounge',
+    upbeat: 'Cassino Turbo (Acelerada)',
+    retro: 'Ritmo Retrô',
+    piano: 'Piano Clássico',
+  };
 
   class BackgroundMusic {
     constructor() {
       this.enabled = false;
+      this.trackId = 'off';
       this.ctx = null;
       this.masterGain = null;
       this.lowpass = null;
+      this.noiseBuffer = null;
       this.timer = null;
       this.stepIndex = 0;
       this.pausedByVisibility = false;
-      this.stepMs = 430; // ~70 BPM gentle lounge pulse
 
-      // 8-bar relaxing jazz-bossa chord & arpeggio progression (MIDI note numbers)
-      this.bars = [
-        { bass: 48, pad: [55, 59, 64], notes: [64, null, 67, 71, 74, null, 71, 67] }, // Cmaj7
-        { bass: 48, pad: [55, 59, 62], notes: [67, null, 71, 74, 76, null, 74, 71] }, // Cmaj9
-        { bass: 45, pad: [52, 55, 59], notes: [64, null, 67, 71, 72, null, 69, 64] }, // Am9
-        { bass: 45, pad: [52, 55, 60], notes: [67, null, 69, 72, 71, null, 67, 64] }, // Am7
-        { bass: 41, pad: [48, 52, 57], notes: [60, null, 64, 69, 72, null, 69, 64] }, // Fmaj7
-        { bass: 41, pad: [48, 52, 55], notes: [64, null, 67, 69, 71, null, 69, 67] }, // Fmaj9
-        { bass: 50, pad: [57, 60, 64], notes: [62, null, 65, 69, 72, null, 69, 65] }, // Dm9
-        { bass: 43, pad: [50, 53, 59], notes: [64, null, 62, 59, 62, null, 65, 62] }, // G13 -> G7
-      ];
+      // 4 distinct musical styles with dedicated tempos, timbres, and rhythms
+      this.tracks = {
+        lounge: {
+          name: 'Bossa Lounge',
+          stepMs: 430, // ~70 BPM relaxing lounge
+          cutoff: 1450,
+          gain: 0.11,
+          style: 'lounge',
+          bars: [
+            { bass: 48, pad: [55, 59, 64], notes: [64, null, 67, 71, 74, null, 71, 67] },
+            { bass: 48, pad: [55, 59, 62], notes: [67, null, 71, 74, 76, null, 74, 71] },
+            { bass: 45, pad: [52, 55, 59], notes: [64, null, 67, 71, 72, null, 69, 64] },
+            { bass: 45, pad: [52, 55, 60], notes: [67, null, 69, 72, 71, null, 67, 64] },
+            { bass: 41, pad: [48, 52, 57], notes: [60, null, 64, 69, 72, null, 69, 64] },
+            { bass: 41, pad: [48, 52, 55], notes: [64, null, 67, 69, 71, null, 69, 67] },
+            { bass: 50, pad: [57, 60, 64], notes: [62, null, 65, 69, 72, null, 69, 65] },
+            { bass: 43, pad: [50, 53, 59], notes: [64, null, 62, 59, 62, null, 65, 62] },
+          ],
+        },
+        upbeat: {
+          name: 'Cassino Turbo',
+          stepMs: 220, // ~136 BPM fast & energetic!
+          cutoff: 2600,
+          gain: 0.105,
+          style: 'upbeat',
+          bars: [
+            {
+              bassSeq: [48, null, 55, null, 52, null, 55, 57],
+              stab: [60, 64, 67],
+              notes: [72, 76, 79, null, 76, 79, 84, 79],
+            },
+            {
+              bassSeq: [45, null, 52, null, 48, null, 52, 55],
+              stab: [57, 60, 64],
+              notes: [76, 74, 72, null, 74, 76, 79, 76],
+            },
+            {
+              bassSeq: [41, null, 48, null, 45, null, 48, 50],
+              stab: [57, 60, 65],
+              notes: [72, 74, 77, null, 76, 74, 72, 69],
+            },
+            {
+              bassSeq: [43, null, 50, null, 47, null, 50, 55],
+              stab: [59, 62, 67],
+              notes: [74, 71, 74, 79, null, 77, 74, 71],
+            },
+            {
+              bassSeq: [48, null, 55, null, 52, null, 55, 57],
+              stab: [60, 64, 67],
+              notes: [76, 79, 84, null, 83, 79, 76, 74],
+            },
+            {
+              bassSeq: [45, null, 52, null, 48, null, 52, 55],
+              stab: [57, 60, 64],
+              notes: [72, 76, 79, 81, null, 79, 76, 72],
+            },
+            {
+              bassSeq: [50, null, 57, null, 53, null, 57, 60],
+              stab: [57, 60, 65],
+              notes: [74, 77, 81, null, 79, 77, 74, 72],
+            },
+            {
+              bassSeq: [43, null, 50, 53, 55, null, 50, 47],
+              stab: [59, 62, 65],
+              notes: [74, 77, 79, 83, 79, null, 76, 74],
+            },
+          ],
+        },
+        retro: {
+          name: 'Ritmo Retrô',
+          stepMs: 268, // ~112 BPM synthwave groove
+          cutoff: 2100,
+          gain: 0.1,
+          style: 'retro',
+          bars: [
+            {
+              bassSeq: [45, 45, 52, 45, 48, 45, 52, 50],
+              pad: [57, 60, 64],
+              notes: [69, null, 72, 76, null, 74, 72, 69],
+            },
+            {
+              bassSeq: [41, 41, 48, 41, 45, 41, 48, 45],
+              pad: [53, 57, 60],
+              notes: [69, null, 72, 77, null, 76, 72, 69],
+            },
+            {
+              bassSeq: [48, 48, 55, 48, 52, 48, 55, 52],
+              pad: [55, 60, 64],
+              notes: [72, null, 76, 79, null, 76, 74, 72],
+            },
+            {
+              bassSeq: [43, 43, 50, 43, 47, 43, 50, 47],
+              pad: [55, 59, 62],
+              notes: [71, null, 74, 79, null, 76, 74, 71],
+            },
+          ],
+        },
+        piano: {
+          name: 'Piano Clássico',
+          stepMs: 318, // ~94 BPM flowing classical etude in G major
+          cutoff: 2400,
+          gain: 0.11,
+          style: 'piano',
+          bars: [
+            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, null, 74, 79, null, 78, 74] }, // G
+            { arp: [40, 47, 52, 55, 59, 55, 52, 47], notes: [71, null, 74, 76, null, 74, 71, 67] }, // Em
+            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 76, 79, 76, null, 74, 72] }, // C
+            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 78, 81, 78, null, 74, 72] }, // D7
+            { arp: [43, 50, 55, 59, 62, 59, 55, 50], notes: [71, null, 74, 79, 83, null, 81, 79] }, // G
+            { arp: [45, 52, 57, 60, 64, 60, 57, 52], notes: [76, null, 74, 72, 76, null, 74, 72] }, // Am
+            { arp: [48, 55, 60, 64, 67, 64, 60, 55], notes: [72, null, 71, 69, 71, null, 74, 72] }, // C
+            { arp: [50, 57, 62, 66, 69, 66, 62, 57], notes: [74, null, 72, 69, 74, null, 71, 69] }, // D7
+          ],
+        },
+      };
     }
 
     midiToFreq(midi) {
       return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    getTrackConfig() {
+      return this.tracks[this.trackId] || null;
     }
 
     ensureGraph() {
@@ -367,34 +485,75 @@
         this.ctx = new AudioCtx();
         this.lowpass = this.ctx.createBiquadFilter();
         this.lowpass.type = 'lowpass';
-        this.lowpass.frequency.setValueAtTime(1450, this.ctx.currentTime);
+        this.lowpass.frequency.setValueAtTime(1600, this.ctx.currentTime);
         this.lowpass.Q.setValueAtTime(0.55, this.ctx.currentTime);
 
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
 
         this.lowpass.connect(this.masterGain).connect(this.ctx.destination);
+
+        // Pre-build tiny noise buffer for crisp hi-hat percussion in upbeat/retro styles
+        if (typeof this.ctx.createBuffer === 'function') {
+          const len = Math.max(1, Math.floor((this.ctx.sampleRate || 44100) * 0.04));
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate || 44100);
+          const ch = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            ch[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.5);
+          }
+          this.noiseBuffer = buf;
+        }
       }
       return this.ctx;
     }
 
-    playPadChord(ctx, bar) {
+    playKick(ctx, now, level = 0.24) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(138, now);
+      osc.frequency.exponentialRampToValueAtTime(46, now + 0.09);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(level, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc.connect(gain).connect(this.lowpass);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+
+    playHiHat(ctx, now, level = 0.055) {
+      if (!this.noiseBuffer || typeof ctx.createBufferSource !== 'function') return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.setValueAtTime(6200, now);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(level, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+      src.connect(hp).connect(gain).connect(this.masterGain);
+      src.start(now);
+    }
+
+    playBassPulse(ctx, now, midi, durSec = 0.22, wave = 'triangle', level = 0.22) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(level, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+      osc.connect(gain).connect(this.lowpass);
+      osc.start(now);
+      osc.stop(now + durSec + 0.03);
+    }
+
+    playPadChord(ctx, bar, barDur, level = 0.095) {
       const now = ctx.currentTime + 0.02;
-      const barDur = (this.stepMs * 8) / 1000;
-
-      // Warm muted acoustic bass root note
-      const bassOsc = ctx.createOscillator();
-      const bassGain = ctx.createGain();
-      bassOsc.type = 'triangle';
-      bassOsc.frequency.setValueAtTime(this.midiToFreq(bar.bass), now);
-      bassGain.gain.setValueAtTime(0.0001, now);
-      bassGain.gain.linearRampToValueAtTime(0.22, now + 0.045);
-      bassGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(2.2, barDur * 0.8));
-      bassOsc.connect(bassGain).connect(this.lowpass);
-      bassOsc.start(now);
-      bassOsc.stop(now + barDur);
-
-      // Soft warm felt pad voices
+      if (bar.bass !== undefined) {
+        this.playBassPulse(ctx, now, bar.bass, Math.min(2.2, barDur * 0.8), 'triangle', 0.22);
+      }
+      if (!bar.pad) return;
       bar.pad.forEach((midi, idx) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -402,81 +561,177 @@
         osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
         osc.detune.setValueAtTime((idx - 1) * 3.5, now);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(0.095, now + 0.75);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.25);
+        gain.gain.linearRampToValueAtTime(level, now + Math.min(0.75, barDur * 0.3));
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + barDur + 0.22);
         osc.connect(gain).connect(this.lowpass);
         osc.start(now);
-        osc.stop(now + barDur + 0.3);
+        osc.stop(now + barDur + 0.28);
       });
     }
 
-    playMelodyNote(ctx, midi, stepInBar) {
-      const now = ctx.currentTime + 0.02;
+    playChordStab(ctx, now, chordNotes, durSec = 0.16, level = 0.065) {
+      chordNotes.forEach((midi) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(this.midiToFreq(midi), now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(level, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + durSec);
+        osc.connect(gain).connect(this.lowpass);
+        osc.start(now);
+        osc.stop(now + durSec + 0.02);
+      });
+    }
+
+    playVoiceNote(ctx, now, midi, opts = {}) {
       const freq = this.midiToFreq(midi);
-      const accent = stepInBar === 0 || stepInBar === 4 ? 1.0 : 0.78;
+      const wave = opts.wave || 'sine';
+      const dur = opts.dur || 1.0;
+      const level = opts.level || 0.15;
+      const harmonic2 = opts.harmonic2 || 0.028;
+      const attack = opts.attack || 0.02;
 
-      // Warm Rhodes-style chime: pure sine fundamental + gentle 2nd harmonic
       const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
       const gain1 = ctx.createGain();
-      const gain2 = ctx.createGain();
-
-      osc1.type = 'sine';
+      osc1.type = wave;
       osc1.frequency.setValueAtTime(freq, now);
       gain1.gain.setValueAtTime(0.0001, now);
-      gain1.gain.linearRampToValueAtTime(0.16 * accent, now + 0.024);
-      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
-
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(freq * 2, now);
-      gain2.gain.setValueAtTime(0.0001, now);
-      gain2.gain.linearRampToValueAtTime(0.028 * accent, now + 0.018);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
-
+      gain1.gain.linearRampToValueAtTime(level, now + attack);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       osc1.connect(gain1).connect(this.lowpass);
-      osc2.connect(gain2).connect(this.lowpass);
-
       osc1.start(now);
-      osc2.start(now);
-      osc1.stop(now + 1.2);
-      osc2.stop(now + 0.42);
+      osc1.stop(now + dur + 0.04);
+
+      if (harmonic2 > 0) {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(freq * 2, now);
+        gain2.gain.setValueAtTime(0.0001, now);
+        gain2.gain.linearRampToValueAtTime(harmonic2, now + Math.min(attack, 0.018));
+        gain2.gain.exponentialRampToValueAtTime(0.0001, now + Math.min(0.42, dur * 0.55));
+        osc2.connect(gain2).connect(this.lowpass);
+        osc2.start(now);
+        osc2.stop(now + Math.min(0.46, dur * 0.6));
+      }
     }
 
     tick() {
       if (!this.enabled || this.pausedByVisibility || !this.ctx) return;
       if (this.ctx.state !== 'running') return;
+      const track = this.getTrackConfig();
+      if (!track) return;
 
-      const totalSteps = this.bars.length * 8;
+      const totalSteps = track.bars.length * 8;
       const idx = this.stepIndex % totalSteps;
-      const bar = this.bars[Math.floor(idx / 8)];
+      const bar = track.bars[Math.floor(idx / 8)];
       const stepInBar = idx % 8;
+      const now = this.ctx.currentTime + 0.02;
+      const barDur = (track.stepMs * 8) / 1000;
 
-      if (stepInBar === 0) {
-        this.playPadChord(this.ctx, bar);
-      }
-      const note = bar.notes[stepInBar];
-      if (note !== null && note !== undefined) {
-        this.playMelodyNote(this.ctx, note, stepInBar);
+      if (track.style === 'lounge') {
+        if (stepInBar === 0) this.playPadChord(this.ctx, bar, barDur, 0.095);
+        const note = bar.notes[stepInBar];
+        if (note !== null && note !== undefined) {
+          const accent = stepInBar === 0 || stepInBar === 4 ? 1.0 : 0.78;
+          this.playVoiceNote(this.ctx, now, note, {
+            wave: 'sine',
+            dur: 1.15,
+            level: 0.16 * accent,
+            harmonic2: 0.028 * accent,
+            attack: 0.024,
+          });
+        }
+      } else if (track.style === 'upbeat') {
+        // Fast driving casino groove: kick + crisp hi-hat + walking bass + off-beat stabs + snappy melody
+        if (stepInBar === 0 || stepInBar === 4) this.playKick(this.ctx, now, 0.25);
+        if (stepInBar === 2 || stepInBar === 6) {
+          this.playHiHat(this.ctx, now, 0.075);
+          this.playChordStab(this.ctx, now, bar.stab, 0.16, 0.068);
+        } else if (stepInBar % 2 === 1) {
+          this.playHiHat(this.ctx, now, 0.032);
+        }
+        const bassNote = bar.bassSeq[stepInBar];
+        if (bassNote !== null && bassNote !== undefined) {
+          this.playBassPulse(this.ctx, now, bassNote, 0.21, 'triangle', 0.23);
+        }
+        const melNote = bar.notes[stepInBar];
+        if (melNote !== null && melNote !== undefined) {
+          this.playVoiceNote(this.ctx, now, melNote, {
+            wave: 'triangle',
+            dur: 0.29,
+            level: 0.16,
+            harmonic2: 0.04,
+            attack: 0.01,
+          });
+        }
+      } else if (track.style === 'retro') {
+        // Warm 80s synthwave groove
+        if (stepInBar === 0) this.playPadChord(this.ctx, bar, barDur, 0.075);
+        if (stepInBar === 0 || stepInBar === 4) this.playKick(this.ctx, now, 0.21);
+        if (stepInBar === 2 || stepInBar === 6) this.playHiHat(this.ctx, now, 0.055);
+        const bassNote = bar.bassSeq[stepInBar];
+        if (bassNote !== null && bassNote !== undefined) {
+          this.playBassPulse(this.ctx, now, bassNote, 0.23, 'sawtooth', 0.09);
+        }
+        const melNote = bar.notes[stepInBar];
+        if (melNote !== null && melNote !== undefined) {
+          this.playVoiceNote(this.ctx, now, melNote, {
+            wave: 'triangle',
+            dur: 0.55,
+            level: 0.145,
+            harmonic2: 0.035,
+            attack: 0.015,
+          });
+        }
+      } else if (track.style === 'piano') {
+        // Flowing classical piano arpeggio + lyrical top melody
+        const arpNote = bar.arp[stepInBar];
+        if (arpNote !== null && arpNote !== undefined) {
+          this.playVoiceNote(this.ctx, now, arpNote, {
+            wave: 'triangle',
+            dur: 0.72,
+            level: stepInBar === 0 ? 0.14 : 0.088,
+            harmonic2: 0.022,
+            attack: 0.012,
+          });
+        }
+        const melNote = bar.notes[stepInBar];
+        if (melNote !== null && melNote !== undefined) {
+          this.playVoiceNote(this.ctx, now, melNote, {
+            wave: 'sine',
+            dur: 1.05,
+            level: 0.165,
+            harmonic2: 0.045,
+            attack: 0.012,
+          });
+        }
       }
 
       this.stepIndex = (idx + 1) % totalSteps;
     }
 
     start() {
-      if (!this.enabled || this.pausedByVisibility) return;
+      const track = this.getTrackConfig();
+      if (!this.enabled || !track || this.pausedByVisibility) return;
       const ctx = this.ensureGraph();
       if (!ctx) return;
 
       const beginLoop = () => {
-        if (!this.enabled || this.pausedByVisibility || !this.ctx) return;
+        const activeTrack = this.getTrackConfig();
+        if (!this.enabled || !activeTrack || this.pausedByVisibility || !this.ctx) return;
         const now = this.ctx.currentTime;
+        if (this.lowpass) {
+          this.lowpass.frequency.setValueAtTime(activeTrack.cutoff, now);
+        }
         this.masterGain.gain.cancelScheduledValues(now);
         this.masterGain.gain.setValueAtTime(Math.max(0.0001, this.masterGain.gain.value), now);
-        this.masterGain.gain.linearRampToValueAtTime(0.11, now + 0.55);
+        this.masterGain.gain.linearRampToValueAtTime(activeTrack.gain, now + 0.45);
 
         if (!this.timer) {
           this.tick();
-          this.timer = setInterval(() => this.tick(), this.stepMs);
+          this.timer = setInterval(() => this.tick(), activeTrack.stepMs);
         }
       };
 
@@ -500,14 +755,24 @@
       }
     }
 
-    setEnabled(enabled) {
-      this.enabled = Boolean(enabled);
-      if (this.enabled) {
-        this.pausedByVisibility = false;
-        this.start();
-      } else {
+    setTrack(trackId) {
+      const normalized = this.tracks[trackId] ? trackId : 'off';
+      this.trackId = normalized;
+      this.stepIndex = 0;
+
+      if (normalized === 'off') {
+        this.enabled = false;
         this.stop();
+        return;
       }
+
+      this.enabled = true;
+      this.pausedByVisibility = false;
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.start();
     }
 
     pause() {
@@ -517,7 +782,7 @@
 
     resume() {
       this.pausedByVisibility = false;
-      if (this.enabled) {
+      if (this.enabled && this.trackId !== 'off') {
         this.start();
       }
     }
@@ -1223,7 +1488,9 @@
         installModal: document.getElementById('install-modal'),
         btnCloseInstall: document.getElementById('btn-close-install'),
         btnTheme: document.getElementById('btn-theme'),
+        musicControl: document.getElementById('music-control'),
         btnMusic: document.getElementById('btn-music'),
+        musicMenu: document.getElementById('music-menu'),
         btnSound: document.getElementById('btn-sound'),
         btnRules: document.getElementById('btn-rules'),
         btnCloseRules: document.getElementById('btn-close-rules'),
@@ -1297,8 +1564,16 @@
       this.drawCount = Number(localStorage.getItem(STORAGE_KEYS.DRAW_COUNT)) === 3 ? 3 : 1;
       const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND);
       this.sound.enabled = savedSound === null ? true : savedSound === 'true';
-      const savedMusic = localStorage.getItem(STORAGE_KEYS.MUSIC);
-      this.music.enabled = savedMusic === 'true';
+      const savedMusicTrack = localStorage.getItem(STORAGE_KEYS.MUSIC_TRACK);
+      const savedMusicLegacy = localStorage.getItem(STORAGE_KEYS.MUSIC);
+      const initialTrack =
+        savedMusicTrack && (savedMusicTrack === 'off' || this.music.tracks[savedMusicTrack])
+          ? savedMusicTrack
+          : savedMusicLegacy === 'true'
+          ? 'lounge'
+          : 'off';
+      this.music.trackId = initialTrack;
+      this.music.enabled = initialTrack !== 'off';
       const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
       this.themeIndex = Math.max(0, THEMES.indexOf(savedTheme || 'emerald'));
       this.handedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS) === 'left' ? 'left' : 'right';
@@ -1626,10 +1901,16 @@
       document.body.dataset.handedness = this.handedness;
       this.dom.btnSound.setAttribute('aria-pressed', String(this.sound.enabled));
       if (this.dom.btnMusic) {
+        const trackLabel = MUSIC_TRACK_LABELS[this.music.trackId] || 'Desligada';
         this.dom.btnMusic.setAttribute('aria-pressed', String(this.music.enabled));
-        this.dom.btnMusic.title = this.music.enabled
-          ? 'Música de fundo: Ligada'
-          : 'Música de fundo: Desligada';
+        this.dom.btnMusic.title = `Música de fundo: ${trackLabel}`;
+      }
+      if (this.dom.musicMenu) {
+        this.dom.musicMenu.querySelectorAll('.music-option').forEach((opt) => {
+          const isSelected = opt.dataset.track === this.music.trackId;
+          opt.classList.toggle('active', isSelected);
+          opt.setAttribute('aria-checked', String(isSelected));
+        });
       }
       this.dom.btnDraw1.classList.toggle('active', this.drawCount === 1);
       this.dom.btnDraw3.classList.toggle('active', this.drawCount === 3);
@@ -3674,15 +3955,52 @@
         this.showToast(THEME_NAMES[theme]);
       });
 
-      // Background Music Toggle (On/Off)
-      if (this.dom.btnMusic) {
-        this.dom.btnMusic.addEventListener('click', () => {
-          const next = !this.music.enabled;
-          this.music.setEnabled(next);
-          localStorage.setItem(STORAGE_KEYS.MUSIC, String(next));
-          this.applyPreferencesToUI();
-          this.showToast(next ? 'Música de fundo: Ligada' : 'Música de fundo: Desligada');
+      // Background Music Selector Menu (Off + 4 distinct styles including upbeat)
+      const closeMusicMenu = () => {
+        if (this.dom.musicMenu) this.dom.musicMenu.classList.add('hidden');
+        if (this.dom.btnMusic) this.dom.btnMusic.setAttribute('aria-expanded', 'false');
+      };
+
+      if (this.dom.btnMusic && this.dom.musicMenu) {
+        this.dom.btnMusic.addEventListener('click', (e) => {
+          if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+          const willOpen = this.dom.musicMenu.classList.contains('hidden');
+          this.dom.musicMenu.classList.toggle('hidden', !willOpen);
+          this.dom.btnMusic.setAttribute('aria-expanded', String(willOpen));
         });
+
+        this.dom.musicMenu.addEventListener('click', (e) => {
+          const opt = e && e.target && typeof e.target.closest === 'function'
+            ? e.target.closest('.music-option')
+            : null;
+          if (!opt || !opt.dataset || !opt.dataset.track) return;
+          const trackId = opt.dataset.track;
+          this.music.setTrack(trackId);
+          localStorage.setItem(STORAGE_KEYS.MUSIC_TRACK, this.music.trackId);
+          localStorage.setItem(STORAGE_KEYS.MUSIC, String(this.music.enabled));
+          this.applyPreferencesToUI();
+          closeMusicMenu();
+          const label = MUSIC_TRACK_LABELS[this.music.trackId] || 'Desligada';
+          this.showToast(
+            this.music.enabled ? `Música: ${label}` : 'Música de fundo: Desligada'
+          );
+        });
+
+        if (typeof document.addEventListener === 'function') {
+          document.addEventListener('pointerdown', (e) => {
+            if (!this.dom.musicMenu || this.dom.musicMenu.classList.contains('hidden')) return;
+            if (
+              this.dom.musicControl &&
+              typeof this.dom.musicControl.contains === 'function' &&
+              e &&
+              e.target &&
+              this.dom.musicControl.contains(e.target)
+            ) {
+              return;
+            }
+            closeMusicMenu();
+          });
+        }
       }
 
       // If music was saved as ON, start it seamlessly on the first user gesture (browser autoplay policy)
@@ -3736,6 +4054,7 @@
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
         if (e.key === 'Escape') {
+          closeMusicMenu();
           this.dom.rulesModal.classList.add('hidden');
           if (this.dom.installModal) this.dom.installModal.classList.add('hidden');
           if (this.dom.statsModal) {
