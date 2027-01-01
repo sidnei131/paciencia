@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.5.5';
+  const GAME_VERSION = '1.5.6';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -128,6 +128,7 @@
     HANDEDNESS: 'paciencia_handedness_v1',
     STATS: 'paciencia_stats_v1',
     DAILY: 'paciencia_daily_v1',
+    SAVED_GAME: 'paciencia_saved_game_v1',
   };
 
   const MONTH_NAMES_PT = [
@@ -1147,11 +1148,13 @@
       this.applyPreferencesToUI();
       this.bindEvents();
       this.setupPWAInstall();
-      this.newGame();
+      if (!this.restoreSavedGame()) {
+        this.newGame();
+      }
     }
 
     // ------------------------------------------------------------------------
-    // Local Statistics & Daily Records Persistence
+    // Local Statistics, Daily Records & Active Game Persistence
     // ------------------------------------------------------------------------
 
     defaultStats() {
@@ -1161,6 +1164,7 @@
         gamesWon: 0,
         dailyWins: 0,
         freeWins: 0,
+        abandonedDailyDates: [],
         currentStreak: 0,
         bestStreak: 0,
         bestScore: Number.isFinite(legacyBest) ? legacyBest : 0,
@@ -1184,9 +1188,17 @@
         if (!raw) return base;
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return base;
+        const gamesWon = Math.max(0, Number(parsed.gamesWon) || 0);
+        const gamesPlayed = Math.max(gamesWon, Number(parsed.gamesPlayed) || 0);
+        const abandonedDailyDates = Array.isArray(parsed.abandonedDailyDates)
+          ? Array.from(new Set(parsed.abandonedDailyDates.filter((k) => typeof k === 'string')))
+          : [];
         return {
           ...base,
           ...parsed,
+          gamesWon,
+          gamesPlayed,
+          abandonedDailyDates,
           bestScore: Math.max(base.bestScore, Number(parsed.bestScore) || 0),
         };
       } catch (_) {
@@ -1251,13 +1263,138 @@
       }
     }
 
-    flushAbandonedGameStats() {
-      if (this.gameStartedCounted && !this.hasWon && !this.gameTimeFlushed) {
-        this.stats.totalPlayTimeSec += this.elapsedSeconds;
-        this.stats.currentStreak = 0;
-        this.gameTimeFlushed = true;
-        this.saveStats();
+    clearSavedGame() {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.SAVED_GAME);
+      } catch (_) {
+        // Ignore storage errors
       }
+    }
+
+    saveActiveGame() {
+      if (this.hasWon || this.moves === 0 || !this.initialDeck || this.initialDeck.length !== 52) {
+        this.clearSavedGame();
+        return;
+      }
+      try {
+        const payload = {
+          version: 1,
+          activeDailyKey: this.activeDailyKey,
+          drawCount: this.drawCount,
+          initialDeck: this.initialDeck,
+          stock: this.stock,
+          waste: this.waste,
+          foundations: this.foundations,
+          tableaus: this.tableaus,
+          score: this.score,
+          moves: this.moves,
+          elapsedSeconds: this.elapsedSeconds,
+          scoredFoundationCards: Array.from(this.scoredFoundationCards),
+          scoredWasteCards: Array.from(this.scoredWasteCards),
+          scoredFlippedCards: Array.from(this.scoredFlippedCards),
+        };
+        localStorage.setItem(STORAGE_KEYS.SAVED_GAME, JSON.stringify(payload));
+      } catch (_) {
+        // Ignore quota errors
+      }
+    }
+
+    restoreSavedGame() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.SAVED_GAME);
+        if (!raw) return false;
+        const saved = JSON.parse(raw);
+        if (
+          !saved ||
+          !Array.isArray(saved.initialDeck) ||
+          saved.initialDeck.length !== 52 ||
+          !Array.isArray(saved.stock) ||
+          !Array.isArray(saved.waste) ||
+          !Array.isArray(saved.foundations) ||
+          saved.foundations.length !== 4 ||
+          !Array.isArray(saved.tableaus) ||
+          saved.tableaus.length !== 7 ||
+          !(Number(saved.moves) > 0)
+        ) {
+          this.clearSavedGame();
+          return false;
+        }
+
+        const totalCards =
+          saved.stock.length +
+          saved.waste.length +
+          saved.foundations.reduce((sum, f) => sum + (Array.isArray(f) ? f.length : 0), 0) +
+          saved.tableaus.reduce((sum, t) => sum + (Array.isArray(t) ? t.length : 0), 0);
+        if (totalCards !== 52) {
+          this.clearSavedGame();
+          return false;
+        }
+
+        if (saved.activeDailyKey) {
+          if (
+            compareDateKeys(saved.activeDailyKey, getLocalTodayKey()) > 0 ||
+            this.isDailyCompleted(saved.activeDailyKey)
+          ) {
+            this.clearSavedGame();
+            return false;
+          }
+        }
+
+        this.activeDailyKey = saved.activeDailyKey || null;
+        this.drawCount = Number(saved.drawCount) === 3 ? 3 : 1;
+        this.initialDeck = this.cloneCards(saved.initialDeck);
+        this.stock = this.cloneCards(saved.stock);
+        this.waste = this.cloneCards(saved.waste);
+        this.foundations = saved.foundations.map((f) => this.cloneCards(f));
+        this.tableaus = saved.tableaus.map((t) => this.cloneCards(t));
+        this.history = [];
+        this.redoHistory = [];
+        this.score = Math.max(0, Number(saved.score) || 0);
+        this.moves = Math.max(0, Number(saved.moves) || 0);
+        this.elapsedSeconds = Math.max(0, Number(saved.elapsedSeconds) || 0);
+        this.timerStarted = false;
+        this.hasWon = false;
+        this.autoCompleting = false;
+        this.gameStartedCounted = true;
+        this.gameTimeFlushed = false;
+        this.selected = null;
+        this.recentlyFlippedIds.clear();
+        this.scoredFoundationCards = new Set(Array.isArray(saved.scoredFoundationCards) ? saved.scoredFoundationCards : []);
+        this.scoredWasteCards = new Set(Array.isArray(saved.scoredWasteCards) ? saved.scoredWasteCards : []);
+        this.scoredFlippedCards = new Set(Array.isArray(saved.scoredFlippedCards) ? saved.scoredFlippedCards : []);
+
+        this.applyPreferencesToUI();
+        this.updateDailyBadge();
+        this.render();
+        this.checkPostMoveState();
+        this.showToast('Partida anterior retomada');
+        return true;
+      } catch (_) {
+        this.clearSavedGame();
+        return false;
+      }
+    }
+
+    flushAbandonedGameStats() {
+      if (!this.gameStartedCounted || this.hasWon || this.gameTimeFlushed) return;
+      this.gameTimeFlushed = true;
+      this.stats.totalPlayTimeSec += this.elapsedSeconds;
+
+      if (this.activeDailyKey) {
+        // Record unfinished daily challenge at most once; if completed later, it converts into a win without double-counting
+        if (!Array.isArray(this.stats.abandonedDailyDates)) {
+          this.stats.abandonedDailyDates = [];
+        }
+        if (!this.stats.abandonedDailyDates.includes(this.activeDailyKey)) {
+          this.stats.abandonedDailyDates.push(this.activeDailyKey);
+          this.stats.gamesPlayed += 1;
+        }
+      } else {
+        this.stats.gamesPlayed += 1;
+      }
+
+      this.stats.currentStreak = 0;
+      this.saveStats();
     }
 
     // ------------------------------------------------------------------------
@@ -1308,6 +1445,12 @@
         this.showToast('Este desafio diário já foi concluído e não pode ser jogado novamente.');
         return;
       }
+      // If clicking the exact same daily challenge already active in progress, resume instead of losing progress
+      if (this.activeDailyKey === dateKey && !this.hasWon) {
+        if (this.dom.statsModal) this.dom.statsModal.classList.add('hidden');
+        this.showToast(`Continuando desafio de ${formatDateBR(dateKey)}`);
+        return;
+      }
       this.newGame(dateKey);
       if (this.dom.statsModal) this.dom.statsModal.classList.add('hidden');
       this.showToast(`Desafio diário: ${formatDateBR(dateKey)}`);
@@ -1320,11 +1463,11 @@
         return;
       }
       if (this.autoCompleting || (this.moves === 0 && this.elapsedSeconds === 0 && !this.hasWon)) return;
-      this.newGame(this.activeDailyKey, this.initialDeck);
+      this.newGame(this.activeDailyKey, this.initialDeck, { isRestart: true });
       this.showToast('Partida reiniciada');
     }
 
-    newGame(dailyDateKey = null, overrideDeck = null) {
+    newGame(dailyDateKey = null, overrideDeck = null, opts = {}) {
       if (dailyDateKey && compareDateKeys(dailyDateKey, getLocalTodayKey()) > 0) {
         this.showToast('Não é possível jogar datas futuras.');
         return;
@@ -1333,7 +1476,17 @@
         this.showToast('Este desafio diário já foi concluído e não pode ser jogado novamente.');
         return;
       }
-      this.flushAbandonedGameStats();
+
+      if (opts && opts.isRestart) {
+        // Restarting the same match preserves total play time without counting an abandoned loss
+        if (this.gameStartedCounted && !this.hasWon && !this.gameTimeFlushed) {
+          this.stats.totalPlayTimeSec += this.elapsedSeconds;
+          this.saveStats();
+        }
+      } else {
+        this.flushAbandonedGameStats();
+      }
+      this.clearSavedGame();
       this.stopTimer();
       if (this.autoCompleteTimer) {
         clearTimeout(this.autoCompleteTimer);
@@ -1396,10 +1549,9 @@
     // ------------------------------------------------------------------------
 
     markGameStarted() {
-      if (this.gameStartedCounted) return;
+      // Only flag match as started; gamesPlayed is committed on win or explicit abandonment so
+      // in-progress/paused games are never prematurely counted as non-victories.
       this.gameStartedCounted = true;
-      this.stats.gamesPlayed += 1;
-      this.saveStats();
     }
 
     ensureTimerStarted() {
@@ -1502,6 +1654,7 @@
       this.sound.playFlip();
       this.render();
       this.checkPostMoveState();
+      this.saveActiveGame();
     }
 
     redo() {
@@ -1512,6 +1665,7 @@
       this.sound.playFlip();
       this.render();
       this.checkPostMoveState();
+      this.saveActiveGame();
     }
 
     // ------------------------------------------------------------------------
@@ -1615,6 +1769,7 @@
 
       this.render();
       this.checkPostMoveState();
+      this.saveActiveGame();
       return true;
     }
 
@@ -1651,6 +1806,7 @@
       this.sound.playFlip();
       this.render();
       this.checkPostMoveState();
+      this.saveActiveGame();
     }
 
     // Smart auto-move on click:
@@ -2141,7 +2297,19 @@
       // Update local player statistics (with Agenda vs Jogo Livre record attribution)
       const mode = this.activeDailyKey ? 'daily' : 'free';
       const modeDate = this.activeDailyKey || null;
+      let alreadyCountedAsPendingDaily = false;
+      if (this.activeDailyKey && Array.isArray(this.stats.abandonedDailyDates)) {
+        const pendingIdx = this.stats.abandonedDailyDates.indexOf(this.activeDailyKey);
+        if (pendingIdx !== -1) {
+          this.stats.abandonedDailyDates.splice(pendingIdx, 1);
+          alreadyCountedAsPendingDaily = true;
+        }
+      }
+      if (!alreadyCountedAsPendingDaily) {
+        this.stats.gamesPlayed += 1;
+      }
       this.stats.gamesWon += 1;
+      this.stats.gamesPlayed = Math.max(this.stats.gamesPlayed, this.stats.gamesWon);
       if (mode === 'daily') {
         this.stats.dailyWins = (this.stats.dailyWins || 0) + 1;
       } else {
@@ -2178,6 +2346,7 @@
       this.stats.totalWinScore += this.score;
       this.stats.totalPlayTimeSec += this.elapsedSeconds;
       this.gameTimeFlushed = true;
+      this.clearSavedGame();
       this.saveStats();
 
       // Update Daily Challenge medal if playing a scheduled date
@@ -2344,7 +2513,8 @@
 
     renderStatsPanel() {
       const s = this.stats;
-      const winRate = s.gamesPlayed > 0 ? Math.round((s.gamesWon / s.gamesPlayed) * 100) : 0;
+      const winRate =
+        s.gamesPlayed > 0 ? Math.min(100, Math.round((s.gamesWon / s.gamesPlayed) * 100)) : 0;
       const avgScore = s.gamesWon > 0 ? Math.round(s.totalWinScore / s.gamesWon) : 0;
       const medals = this.getMedalCounts();
 
@@ -2578,6 +2748,7 @@
         gamesWon: 0,
         dailyWins: 0,
         freeWins: 0,
+        abandonedDailyDates: [],
         currentStreak: 0,
         bestStreak: 0,
         bestScore: 0,
@@ -3137,7 +3308,7 @@
           this.activeDailyKey && !this.hasWon && !this.isDailyCompleted(this.activeDailyKey)
             ? this.activeDailyKey
             : null;
-        this.newGame(nextDaily);
+        this.newGame(nextDaily, null, { isRestart: Boolean(nextDaily && nextDaily === this.activeDailyKey) });
         this.showToast(count === 1 ? 'Modo alterado: comprar 1 carta' : 'Modo alterado: comprar 3 cartas');
       };
       this.dom.btnDraw1.addEventListener('click', () => setDrawMode(1));
@@ -3262,6 +3433,25 @@
       window.addEventListener('resize', () => {
         if (resizeRaf) cancelAnimationFrame(resizeRaf);
         resizeRaf = requestAnimationFrame(() => this.render());
+      });
+
+      // Auto-save active match & pause/resume clock when switching apps/tabs or closing
+      if (typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            this.stopTimer();
+            this.saveActiveGame();
+          } else if (this.timerStarted && !this.hasWon && !this.autoCompleting && !this.timerInterval) {
+            this.timerInterval = setInterval(() => {
+              this.elapsedSeconds += 1;
+              this.updateHUD();
+            }, 1000);
+          }
+        });
+      }
+      window.addEventListener('pagehide', () => {
+        this.stopTimer();
+        this.saveActiveGame();
       });
     }
 
