@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.4.3';
+  const GAME_VERSION = '1.5.0';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -126,7 +126,76 @@
     THEME: 'paciencia_theme_v1',
     DRAW_COUNT: 'paciencia_draw_count_v1',
     HANDEDNESS: 'paciencia_handedness_v1',
+    STATS: 'paciencia_stats_v1',
+    DAILY: 'paciencia_daily_v1',
   };
+
+  const MONTH_NAMES_PT = [
+    'Janeiro',
+    'Fevereiro',
+    'Março',
+    'Abril',
+    'Maio',
+    'Junho',
+    'Julho',
+    'Agosto',
+    'Setembro',
+    'Outubro',
+    'Novembro',
+    'Dezembro',
+  ];
+
+  const MEDAL_RANK = { bronze: 1, silver: 2, gold: 3 };
+  const MEDAL_LABELS = {
+    gold: 'Ouro',
+    silver: 'Prata',
+    bronze: 'Bronze',
+  };
+
+  function formatDateKey(year, monthIndex, day) {
+    const y = year < 0 ? `-${String(Math.abs(year)).padStart(4, '0')}` : String(year).padStart(4, '0');
+    const m = String(monthIndex + 1).padStart(2, '0');
+    const d = String(day).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function parseDateKey(dateKey) {
+    const match = /^(-?\d+)-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+    if (!match) return null;
+    return {
+      year: Number(match[1]),
+      monthIndex: Number(match[2]) - 1,
+      day: Number(match[3]),
+    };
+  }
+
+  function getLocalTodayKey() {
+    const now = new Date();
+    return formatDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  function formatDateBR(dateKey) {
+    const p = parseDateKey(dateKey);
+    if (!p) return dateKey;
+    return `${String(p.day).padStart(2, '0')}/${String(p.monthIndex + 1).padStart(2, '0')}/${p.year}`;
+  }
+
+  function compareDateKeys(a, b) {
+    const pa = parseDateKey(a);
+    const pb = parseDateKey(b);
+    if (!pa || !pb) return String(a).localeCompare(String(b));
+    if (pa.year !== pb.year) return pa.year - pb.year;
+    if (pa.monthIndex !== pb.monthIndex) return pa.monthIndex - pb.monthIndex;
+    return pa.day - pb.day;
+  }
+
+  // Gold: won on its exact date; Silver: completed after today (future date); Bronze: past date completed
+  function computeDailyMedal(challengeKey, todayKey = getLocalTodayKey()) {
+    const cmp = compareDateKeys(challengeKey, todayKey);
+    if (cmp === 0) return 'gold';
+    if (cmp > 0) return 'silver';
+    return 'bronze';
+  }
 
   // --------------------------------------------------------------------------
   // Synthesized Audio Engine (Web Audio API — zero external asset failures)
@@ -873,6 +942,33 @@
       return this.decodeDeck(rawDeck);
     }
 
+    hashStringToSeed(str) {
+      let h = 2166136261 >>> 0;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619) >>> 0;
+      }
+      return h >>> 0;
+    }
+
+    dailySolvableDeck(dateKey, drawCount) {
+      const mode = drawCount === 3 ? 3 : 1;
+      const maxNodes = mode === 1 ? 1200 : 2000;
+      const baseSeed = this.hashStringToSeed(`paciencia-daily:${dateKey}:draw${mode}`);
+
+      for (let attempt = 0; attempt < 28; attempt++) {
+        const seed = (baseSeed + Math.imul(attempt, 7919)) >>> 0;
+        const rawDeck = this.createRawDeck(this.mulberry32(seed));
+        if (this.isRawDeckSolvable(rawDeck, mode, maxNodes)) {
+          return this.decodeDeck(rawDeck);
+        }
+      }
+
+      const seeds = this.fallbackSeeds[mode] || this.fallbackSeeds[1];
+      const fallbackSeed = seeds[baseSeed % seeds.length];
+      return this.decodeDeck(this.createRawDeck(this.mulberry32(fallbackSeed)));
+    }
+
     schedulePrefetch(drawCount) {
       if (this.prefetchTimer) clearTimeout(this.prefetchTimer);
       this.prefetchTimer = setTimeout(() => {
@@ -911,6 +1007,8 @@
         btnDraw3: document.getElementById('btn-draw-3'),
         btnHandedness: document.getElementById('btn-handedness'),
         handednessLabel: document.getElementById('handedness-label'),
+        btnStats: document.getElementById('btn-stats'),
+        dailyActiveBadge: document.getElementById('daily-active-badge'),
         btnInstall: document.getElementById('btn-install'),
         installModal: document.getElementById('install-modal'),
         btnCloseInstall: document.getElementById('btn-close-install'),
@@ -920,8 +1018,41 @@
         btnCloseRules: document.getElementById('btn-close-rules'),
         btnAutoComplete: document.getElementById('btn-autocomplete'),
         btnPlayAgain: document.getElementById('btn-play-again'),
+        btnWinAgenda: document.getElementById('btn-win-agenda'),
         victoryModal: document.getElementById('victory-modal'),
+        victorySubtitle: document.getElementById('victory-subtitle'),
+        winMedalBanner: document.getElementById('win-medal-banner'),
         rulesModal: document.getElementById('rules-modal'),
+        statsModal: document.getElementById('stats-modal'),
+        btnCloseStats: document.getElementById('btn-close-stats'),
+        tabStats: document.getElementById('tab-stats'),
+        tabCalendar: document.getElementById('tab-calendar'),
+        panelStats: document.getElementById('panel-stats'),
+        panelCalendar: document.getElementById('panel-calendar'),
+        statBestScore: document.getElementById('stat-best-score'),
+        statBestTime: document.getElementById('stat-best-time'),
+        statBestMoves: document.getElementById('stat-best-moves'),
+        statWinRate: document.getElementById('stat-win-rate'),
+        statGamesPlayed: document.getElementById('stat-games-played'),
+        statGamesWon: document.getElementById('stat-games-won'),
+        statCurrentStreak: document.getElementById('stat-current-streak'),
+        statBestStreak: document.getElementById('stat-best-streak'),
+        statAvgScore: document.getElementById('stat-avg-score'),
+        statTotalTime: document.getElementById('stat-total-time'),
+        statMedalsGold: document.getElementById('stat-medals-gold'),
+        statMedalsSilver: document.getElementById('stat-medals-silver'),
+        statMedalsBronze: document.getElementById('stat-medals-bronze'),
+        btnResetStats: document.getElementById('btn-reset-stats'),
+        calPrevYear: document.getElementById('cal-prev-year'),
+        calPrevMonth: document.getElementById('cal-prev-month'),
+        calNextMonth: document.getElementById('cal-next-month'),
+        calNextYear: document.getElementById('cal-next-year'),
+        calToday: document.getElementById('cal-today'),
+        calMonthLabel: document.getElementById('cal-month-label'),
+        calGrid: document.getElementById('cal-grid'),
+        calDayTitle: document.getElementById('cal-day-title'),
+        calDayStatus: document.getElementById('cal-day-status'),
+        btnPlayDaily: document.getElementById('btn-play-daily'),
         victoryCanvas: document.getElementById('victory-canvas'),
         winScore: document.getElementById('win-score'),
         winTime: document.getElementById('win-time'),
@@ -933,13 +1064,24 @@
 
       this.cascade = new VictoryCascade(this.dom.victoryCanvas);
 
-      // Persistent Preferences
+      // Persistent Preferences & Local Stats
       this.drawCount = Number(localStorage.getItem(STORAGE_KEYS.DRAW_COUNT)) === 3 ? 3 : 1;
       const savedSound = localStorage.getItem(STORAGE_KEYS.SOUND);
       this.sound.enabled = savedSound === null ? true : savedSound === 'true';
       const savedTheme = localStorage.getItem(STORAGE_KEYS.THEME);
       this.themeIndex = Math.max(0, THEMES.indexOf(savedTheme || 'emerald'));
       this.handedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS) === 'left' ? 'left' : 'right';
+      this.stats = this.loadStats();
+      this.dailyRecords = this.loadDailyRecords();
+
+      // Calendar UI State (infinite navigation)
+      const now = new Date();
+      this.calViewYear = now.getFullYear();
+      this.calViewMonth = now.getMonth();
+      this.calSelectedKey = getLocalTodayKey();
+      this.activeStatsTab = 'stats';
+      this.resetArmed = false;
+      this.resetArmTimer = null;
 
       // Game State
       this.stock = [];
@@ -955,6 +1097,9 @@
       this.timerInterval = null;
       this.hasWon = false;
       this.autoCompleting = false;
+      this.gameStartedCounted = false;
+      this.gameTimeFlushed = false;
+      this.activeDailyKey = null;
       this.recentlyFlippedIds = new Set();
       this.scoredFoundationCards = new Set();
       this.scoredWasteCards = new Set();
@@ -973,6 +1118,108 @@
       this.bindEvents();
       this.setupPWAInstall();
       this.newGame();
+    }
+
+    // ------------------------------------------------------------------------
+    // Local Statistics & Daily Records Persistence
+    // ------------------------------------------------------------------------
+
+    defaultStats() {
+      const legacyBest = Number(localStorage.getItem(STORAGE_KEYS.BEST_SCORE) || 0);
+      return {
+        gamesPlayed: 0,
+        gamesWon: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        bestScore: Number.isFinite(legacyBest) ? legacyBest : 0,
+        bestTimeSec: null,
+        bestMoves: null,
+        totalWinScore: 0,
+        totalPlayTimeSec: 0,
+      };
+    }
+
+    loadStats() {
+      const base = this.defaultStats();
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.STATS);
+        if (!raw) return base;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return base;
+        return {
+          ...base,
+          ...parsed,
+          bestScore: Math.max(base.bestScore, Number(parsed.bestScore) || 0),
+        };
+      } catch (_) {
+        return base;
+      }
+    }
+
+    saveStats() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.STATS, JSON.stringify(this.stats));
+        localStorage.setItem(STORAGE_KEYS.BEST_SCORE, String(this.stats.bestScore || 0));
+      } catch (_) {
+        // Ignore quota errors
+      }
+    }
+
+    loadDailyRecords() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEYS.DAILY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    saveDailyRecords() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.DAILY, JSON.stringify(this.dailyRecords));
+      } catch (_) {
+        // Ignore quota errors
+      }
+    }
+
+    getMedalCounts() {
+      const counts = { gold: 0, silver: 0, bronze: 0 };
+      Object.values(this.dailyRecords).forEach((rec) => {
+        if (rec && counts[rec.tier] !== undefined) counts[rec.tier] += 1;
+      });
+      return counts;
+    }
+
+    formatDurationLong(totalSec) {
+      const sec = Math.max(0, Math.floor(totalSec || 0));
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const rem = sec % 60;
+      if (hrs > 0) {
+        return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+      }
+      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    updateDailyBadge() {
+      if (!this.dom.dailyActiveBadge) return;
+      if (this.activeDailyKey) {
+        this.dom.dailyActiveBadge.textContent = `📅 ${formatDateBR(this.activeDailyKey)}`;
+        this.dom.dailyActiveBadge.classList.remove('hidden');
+      } else {
+        this.dom.dailyActiveBadge.classList.add('hidden');
+      }
+    }
+
+    flushAbandonedGameStats() {
+      if (this.gameStartedCounted && !this.hasWon && !this.gameTimeFlushed) {
+        this.stats.totalPlayTimeSec += this.elapsedSeconds;
+        this.stats.currentStreak = 0;
+        this.gameTimeFlushed = true;
+        this.saveStats();
+      }
     }
 
     // ------------------------------------------------------------------------
@@ -995,11 +1242,21 @@
       if (versionEl) versionEl.textContent = `Paciência v${GAME_VERSION}`;
     }
 
-    createShuffledDeck() {
+    createShuffledDeck(dailyDateKey = null) {
+      if (dailyDateKey) {
+        return this.deckGenerator.dailySolvableDeck(dailyDateKey, this.drawCount);
+      }
       return this.deckGenerator.nextSolvableDeck(this.drawCount);
     }
 
-    newGame() {
+    startDailyChallenge(dateKey) {
+      this.newGame(dateKey);
+      if (this.dom.statsModal) this.dom.statsModal.classList.add('hidden');
+      this.showToast(`Desafio diário: ${formatDateBR(dateKey)}`);
+    }
+
+    newGame(dailyDateKey = null) {
+      this.flushAbandonedGameStats();
       this.stopTimer();
       if (this.autoCompleteTimer) {
         clearTimeout(this.autoCompleteTimer);
@@ -1009,7 +1266,10 @@
       this.dom.victoryModal.classList.add('hidden');
       this.dom.btnAutoComplete.classList.add('hidden');
 
-      const deck = this.createShuffledDeck();
+      this.activeDailyKey = dailyDateKey || null;
+      this.updateDailyBadge();
+
+      const deck = this.createShuffledDeck(this.activeDailyKey);
       this.stock = [];
       this.waste = [];
       this.foundations = [[], [], [], []];
@@ -1022,6 +1282,8 @@
       this.timerStarted = false;
       this.hasWon = false;
       this.autoCompleting = false;
+      this.gameStartedCounted = false;
+      this.gameTimeFlushed = false;
       this.selected = null;
       this.recentlyFlippedIds.clear();
       this.scoredFoundationCards.clear();
@@ -1053,7 +1315,15 @@
     // Timer & HUD
     // ------------------------------------------------------------------------
 
+    markGameStarted() {
+      if (this.gameStartedCounted) return;
+      this.gameStartedCounted = true;
+      this.stats.gamesPlayed += 1;
+      this.saveStats();
+    }
+
     ensureTimerStarted() {
+      this.markGameStarted();
       if (this.timerStarted || this.hasWon) return;
       this.timerStarted = true;
       this.timerInterval = setInterval(() => {
@@ -1707,8 +1977,34 @@
       step();
     }
 
+    recordDailyVictory(dateKey, todayKey = getLocalTodayKey()) {
+      const earnedTier = computeDailyMedal(dateKey, todayKey);
+      const existing = this.dailyRecords[dateKey];
+      const keepTier =
+        existing && MEDAL_RANK[existing.tier] > MEDAL_RANK[earnedTier]
+          ? existing.tier
+          : earnedTier;
+
+      this.dailyRecords[dateKey] = {
+        tier: keepTier,
+        bestScore: Math.max(existing?.bestScore || 0, this.score),
+        bestTimeSec:
+          existing && existing.bestTimeSec !== null && existing.bestTimeSec !== undefined
+            ? Math.min(existing.bestTimeSec, this.elapsedSeconds)
+            : this.elapsedSeconds,
+        bestMoves:
+          existing && existing.bestMoves !== null && existing.bestMoves !== undefined
+            ? Math.min(existing.bestMoves, this.moves)
+            : this.moves,
+        completedOn: todayKey,
+      };
+      this.saveDailyRecords();
+      return keepTier;
+    }
+
     handleVictory() {
       if (this.hasWon) return;
+      this.markGameStarted();
       this.hasWon = true;
       this.stopTimer();
       this.dom.btnAutoComplete.classList.add('hidden');
@@ -1720,14 +2016,52 @@
       }
       this.updateHUD();
 
-      const prevBest = Number(localStorage.getItem(STORAGE_KEYS.BEST_SCORE) || 0);
-      const best = Math.max(prevBest, this.score);
-      localStorage.setItem(STORAGE_KEYS.BEST_SCORE, String(best));
+      // Update local player statistics
+      this.stats.gamesWon += 1;
+      this.stats.currentStreak += 1;
+      this.stats.bestStreak = Math.max(this.stats.bestStreak, this.stats.currentStreak);
+      this.stats.bestScore = Math.max(this.stats.bestScore, this.score);
+      this.stats.bestTimeSec =
+        this.stats.bestTimeSec === null
+          ? this.elapsedSeconds
+          : Math.min(this.stats.bestTimeSec, this.elapsedSeconds);
+      this.stats.bestMoves =
+        this.stats.bestMoves === null
+          ? this.moves
+          : Math.min(this.stats.bestMoves, this.moves);
+      this.stats.totalWinScore += this.score;
+      this.stats.totalPlayTimeSec += this.elapsedSeconds;
+      this.gameTimeFlushed = true;
+      this.saveStats();
+
+      // Update Daily Challenge medal if playing a scheduled date
+      if (this.dom.winMedalBanner) {
+        this.dom.winMedalBanner.className = 'win-medal-banner hidden';
+      }
+      if (this.activeDailyKey) {
+        const tier = this.recordDailyVictory(this.activeDailyKey);
+        if (this.dom.victorySubtitle) {
+          this.dom.victorySubtitle.textContent = `Desafio de ${formatDateBR(this.activeDailyKey)} concluído!`;
+        }
+        if (this.dom.winMedalBanner) {
+          const icon = tier === 'gold' ? '🥇' : tier === 'silver' ? '🥈' : '🥉';
+          const reason =
+            tier === 'gold'
+              ? 'vencido na data'
+              : tier === 'silver'
+              ? 'concluído após o dia atual'
+              : 'jogo passado concluído';
+          this.dom.winMedalBanner.textContent = `${icon} Medalha de ${MEDAL_LABELS[tier]} (${reason})`;
+          this.dom.winMedalBanner.className = `win-medal-banner ${tier}`;
+        }
+      } else if (this.dom.victorySubtitle) {
+        this.dom.victorySubtitle.textContent = 'Todas as 52 cartas foram organizadas nas fundações.';
+      }
 
       this.dom.winScore.textContent = String(this.score);
       this.dom.winTime.textContent = this.formatTime(this.elapsedSeconds);
       this.dom.winMoves.textContent = String(this.moves);
-      this.dom.winBest.textContent = String(best);
+      this.dom.winBest.textContent = String(this.stats.bestScore);
 
       this.sound.playWin();
 
@@ -1739,6 +2073,225 @@
           this.dom.victoryModal.classList.remove('hidden');
         }
       }, 650);
+    }
+
+    // ------------------------------------------------------------------------
+    // Statistics & Infinite Daily Calendar UI
+    // ------------------------------------------------------------------------
+
+    openStatsModal(tab = 'stats') {
+      if (!this.dom.statsModal) return;
+      this.resetResetConfirm();
+      this.switchStatsTab(tab);
+      this.dom.statsModal.classList.remove('hidden');
+    }
+
+    switchStatsTab(tab) {
+      this.activeStatsTab = tab === 'calendar' ? 'calendar' : 'stats';
+      const isStats = this.activeStatsTab === 'stats';
+      if (this.dom.tabStats) {
+        this.dom.tabStats.classList.toggle('active', isStats);
+        this.dom.tabStats.setAttribute('aria-selected', String(isStats));
+      }
+      if (this.dom.tabCalendar) {
+        this.dom.tabCalendar.classList.toggle('active', !isStats);
+        this.dom.tabCalendar.setAttribute('aria-selected', String(!isStats));
+      }
+      if (this.dom.panelStats) this.dom.panelStats.classList.toggle('hidden', !isStats);
+      if (this.dom.panelCalendar) this.dom.panelCalendar.classList.toggle('hidden', isStats);
+
+      if (isStats) {
+        this.renderStatsPanel();
+      } else {
+        this.renderCalendar();
+      }
+    }
+
+    renderStatsPanel() {
+      const s = this.stats;
+      const winRate = s.gamesPlayed > 0 ? Math.round((s.gamesWon / s.gamesPlayed) * 100) : 0;
+      const avgScore = s.gamesWon > 0 ? Math.round(s.totalWinScore / s.gamesWon) : 0;
+      const medals = this.getMedalCounts();
+
+      if (this.dom.statBestScore) this.dom.statBestScore.textContent = String(s.bestScore || 0);
+      if (this.dom.statBestTime) {
+        this.dom.statBestTime.textContent = s.bestTimeSec === null ? '--:--' : this.formatTime(s.bestTimeSec);
+      }
+      if (this.dom.statBestMoves) {
+        this.dom.statBestMoves.textContent = s.bestMoves === null ? '--' : String(s.bestMoves);
+      }
+      if (this.dom.statWinRate) this.dom.statWinRate.textContent = `${winRate}%`;
+      if (this.dom.statGamesPlayed) this.dom.statGamesPlayed.textContent = String(s.gamesPlayed);
+      if (this.dom.statGamesWon) this.dom.statGamesWon.textContent = String(s.gamesWon);
+      if (this.dom.statCurrentStreak) this.dom.statCurrentStreak.textContent = String(s.currentStreak);
+      if (this.dom.statBestStreak) this.dom.statBestStreak.textContent = String(s.bestStreak);
+      if (this.dom.statAvgScore) this.dom.statAvgScore.textContent = String(avgScore);
+      if (this.dom.statTotalTime) {
+        this.dom.statTotalTime.textContent = this.formatDurationLong(s.totalPlayTimeSec);
+      }
+      if (this.dom.statMedalsGold) this.dom.statMedalsGold.textContent = String(medals.gold);
+      if (this.dom.statMedalsSilver) this.dom.statMedalsSilver.textContent = String(medals.silver);
+      if (this.dom.statMedalsBronze) this.dom.statMedalsBronze.textContent = String(medals.bronze);
+    }
+
+    shiftCalendarMonth(deltaMonths) {
+      let month = this.calViewMonth + deltaMonths;
+      let year = this.calViewYear;
+      while (month < 0) {
+        month += 12;
+        year -= 1;
+      }
+      while (month > 11) {
+        month -= 12;
+        year += 1;
+      }
+      this.calViewYear = year;
+      this.calViewMonth = month;
+      this.renderCalendar();
+    }
+
+    jumpCalendarToToday() {
+      const now = new Date();
+      this.calViewYear = now.getFullYear();
+      this.calViewMonth = now.getMonth();
+      this.calSelectedKey = getLocalTodayKey();
+      this.renderCalendar();
+    }
+
+    renderCalendar() {
+      if (!this.dom.calGrid) return;
+      const year = this.calViewYear;
+      const month = this.calViewMonth;
+      const todayKey = getLocalTodayKey();
+
+      if (this.dom.calMonthLabel) {
+        this.dom.calMonthLabel.textContent = `${MONTH_NAMES_PT[month]} ${year}`;
+      }
+
+      // Compute first weekday & days in month safely for any year (even year 0..99 via setFullYear)
+      const firstDate = new Date(2000, month, 1);
+      firstDate.setFullYear(year);
+      const firstWeekday = firstDate.getDay();
+
+      const lastDate = new Date(2000, month + 1, 0);
+      lastDate.setFullYear(year);
+      const daysInMonth = lastDate.getDate();
+
+      this.dom.calGrid.innerHTML = '';
+
+      for (let i = 0; i < firstWeekday; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'cal-empty';
+        empty.setAttribute('aria-hidden', 'true');
+        this.dom.calGrid.appendChild(empty);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const key = formatDateKey(year, month, day);
+        const record = this.dailyRecords[key];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cal-day';
+        btn.dataset.dateKey = key;
+
+        if (key === todayKey) btn.classList.add('is-today');
+        if (key === this.calSelectedKey) btn.classList.add('is-selected');
+
+        let medalSymbol = '';
+        if (record && record.tier) {
+          btn.classList.add(`medal-${record.tier}`);
+          medalSymbol = record.tier === 'gold' ? '★' : record.tier === 'silver' ? '◆' : '●';
+          btn.title = `${formatDateBR(key)} — ${MEDAL_LABELS[record.tier]} (${record.bestScore} pts)`;
+        } else if (key === todayKey) {
+          btn.title = `${formatDateBR(key)} — Hoje (vale Ouro)`;
+        } else {
+          const prospective = computeDailyMedal(key, todayKey);
+          btn.title = `${formatDateBR(key)} — vale ${MEDAL_LABELS[prospective]}`;
+        }
+
+        btn.innerHTML = `<span>${day}</span>${medalSymbol ? `<span class="cal-medal-tag" aria-hidden="true">${medalSymbol}</span>` : ''}`;
+
+        btn.addEventListener('click', () => {
+          this.calSelectedKey = key;
+          this.renderCalendar();
+        });
+        btn.addEventListener('dblclick', () => {
+          this.startDailyChallenge(key);
+        });
+
+        this.dom.calGrid.appendChild(btn);
+      }
+
+      this.updateSelectedDayBar(todayKey);
+    }
+
+    updateSelectedDayBar(todayKey = getLocalTodayKey()) {
+      const key = this.calSelectedKey || todayKey;
+      const record = this.dailyRecords[key];
+      const prospective = computeDailyMedal(key, todayKey);
+      const isToday = key === todayKey;
+
+      if (this.dom.calDayTitle) {
+        this.dom.calDayTitle.textContent = isToday
+          ? `Hoje — ${formatDateBR(key)}`
+          : `Desafio de ${formatDateBR(key)}`;
+      }
+      if (this.dom.calDayStatus) {
+        if (record) {
+          this.dom.calDayStatus.textContent = `Concluído (${MEDAL_LABELS[record.tier]}) • ${record.bestScore} pts • ${this.formatTime(record.bestTimeSec)} • ${record.bestMoves} jogadas`;
+        } else {
+          const hint =
+            prospective === 'gold'
+              ? 'Vencendo hoje vale Ouro'
+              : prospective === 'silver'
+              ? 'Data futura • vale Prata'
+              : 'Jogo passado • vale Bronze';
+          this.dom.calDayStatus.textContent = `Partida solucionável • ${hint}`;
+        }
+      }
+      if (this.dom.btnPlayDaily) {
+        this.dom.btnPlayDaily.textContent = record ? 'Jogar Novamente' : 'Jogar Dia';
+      }
+    }
+
+    resetResetConfirm() {
+      this.resetArmed = false;
+      if (this.resetArmTimer) {
+        clearTimeout(this.resetArmTimer);
+        this.resetArmTimer = null;
+      }
+      if (this.dom.btnResetStats) {
+        this.dom.btnResetStats.textContent = 'Zerar Estatísticas';
+      }
+    }
+
+    handleResetStatsClick() {
+      if (!this.resetArmed) {
+        this.resetArmed = true;
+        if (this.dom.btnResetStats) {
+          this.dom.btnResetStats.textContent = 'Confirmar? Clique novamente';
+        }
+        this.resetArmTimer = setTimeout(() => this.resetResetConfirm(), 4000);
+        return;
+      }
+      this.resetResetConfirm();
+      this.stats = {
+        gamesPlayed: 0,
+        gamesWon: 0,
+        currentStreak: 0,
+        bestStreak: 0,
+        bestScore: 0,
+        bestTimeSec: null,
+        bestMoves: null,
+        totalWinScore: 0,
+        totalPlayTimeSec: 0,
+      };
+      this.dailyRecords = {};
+      this.saveStats();
+      this.saveDailyRecords();
+      this.renderStatsPanel();
+      this.renderCalendar();
+      this.showToast('Estatísticas e agenda zeradas.');
     }
 
     // ------------------------------------------------------------------------
@@ -2195,9 +2748,75 @@
         this.dom.btnRedo.addEventListener('click', () => this.redo());
       }
       this.dom.btnHint.addEventListener('click', () => this.showHint());
-      this.dom.btnNewGame.addEventListener('click', () => this.newGame());
-      this.dom.btnPlayAgain.addEventListener('click', () => this.newGame());
+      this.dom.btnNewGame.addEventListener('click', () => this.newGame(null));
+      this.dom.btnPlayAgain.addEventListener('click', () => this.newGame(null));
       this.dom.btnAutoComplete.addEventListener('click', () => this.runAutoComplete());
+      if (this.dom.btnWinAgenda) {
+        this.dom.btnWinAgenda.addEventListener('click', () => {
+          this.dom.victoryModal.classList.add('hidden');
+          this.cascade.stop();
+          this.openStatsModal('calendar');
+        });
+      }
+
+      // Statistics & Daily Agenda Modal
+      if (this.dom.btnStats) {
+        this.dom.btnStats.addEventListener('click', () => this.openStatsModal('stats'));
+      }
+      if (this.dom.dailyActiveBadge) {
+        this.dom.dailyActiveBadge.addEventListener('click', () => {
+          if (this.activeDailyKey) {
+            const p = parseDateKey(this.activeDailyKey);
+            if (p) {
+              this.calViewYear = p.year;
+              this.calViewMonth = p.monthIndex;
+              this.calSelectedKey = this.activeDailyKey;
+            }
+          }
+          this.openStatsModal('calendar');
+        });
+      }
+      if (this.dom.btnCloseStats && this.dom.statsModal) {
+        this.dom.btnCloseStats.addEventListener('click', () => {
+          this.dom.statsModal.classList.add('hidden');
+          this.resetResetConfirm();
+        });
+        this.dom.statsModal.addEventListener('click', (e) => {
+          if (e.target === this.dom.statsModal) {
+            this.dom.statsModal.classList.add('hidden');
+            this.resetResetConfirm();
+          }
+        });
+      }
+      if (this.dom.tabStats) {
+        this.dom.tabStats.addEventListener('click', () => this.switchStatsTab('stats'));
+      }
+      if (this.dom.tabCalendar) {
+        this.dom.tabCalendar.addEventListener('click', () => this.switchStatsTab('calendar'));
+      }
+      if (this.dom.btnResetStats) {
+        this.dom.btnResetStats.addEventListener('click', () => this.handleResetStatsClick());
+      }
+      if (this.dom.calPrevYear) {
+        this.dom.calPrevYear.addEventListener('click', () => this.shiftCalendarMonth(-12));
+      }
+      if (this.dom.calPrevMonth) {
+        this.dom.calPrevMonth.addEventListener('click', () => this.shiftCalendarMonth(-1));
+      }
+      if (this.dom.calNextMonth) {
+        this.dom.calNextMonth.addEventListener('click', () => this.shiftCalendarMonth(1));
+      }
+      if (this.dom.calNextYear) {
+        this.dom.calNextYear.addEventListener('click', () => this.shiftCalendarMonth(12));
+      }
+      if (this.dom.calToday) {
+        this.dom.calToday.addEventListener('click', () => this.jumpCalendarToToday());
+      }
+      if (this.dom.btnPlayDaily) {
+        this.dom.btnPlayDaily.addEventListener('click', () => {
+          this.startDailyChallenge(this.calSelectedKey || getLocalTodayKey());
+        });
+      }
 
       // Draw Mode Toggle
       const setDrawMode = (count) => {
@@ -2205,7 +2824,7 @@
         this.drawCount = count;
         localStorage.setItem(STORAGE_KEYS.DRAW_COUNT, String(count));
         this.applyPreferencesToUI();
-        this.newGame();
+        this.newGame(this.activeDailyKey);
         this.showToast(count === 1 ? 'Modo alterado: comprar 1 carta' : 'Modo alterado: comprar 3 cartas');
       };
       this.dom.btnDraw1.addEventListener('click', () => setDrawMode(1));
@@ -2275,6 +2894,10 @@
         if (e.key === 'Escape') {
           this.dom.rulesModal.classList.add('hidden');
           if (this.dom.installModal) this.dom.installModal.classList.add('hidden');
+          if (this.dom.statsModal) {
+            this.dom.statsModal.classList.add('hidden');
+            this.resetResetConfirm();
+          }
           if (this.selected) {
             this.selected = null;
             this.render();
@@ -2284,7 +2907,8 @@
 
         if (
           !this.dom.rulesModal.classList.contains('hidden') ||
-          (this.dom.installModal && !this.dom.installModal.classList.contains('hidden'))
+          (this.dom.installModal && !this.dom.installModal.classList.contains('hidden')) ||
+          (this.dom.statsModal && !this.dom.statsModal.classList.contains('hidden'))
         ) {
           return;
         }

@@ -13,14 +13,14 @@
   <meta property="og:title" content="Paciência — Klondike Clássico" />
   <meta property="og:description" content="Jogo clássico de baralho Paciência (Klondike) instalável como app no Android e iOS." />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=1.4.3" />
+  <link rel="manifest" href="manifest.webmanifest?v=1.5.0" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f3d28'/%3E%3Crect x='12' y='8' width='40' height='48' rx='6' fill='%23fcfbf7' stroke='%23d4af37' stroke-width='2'/%3E%3Cpath d='M32 19 C32 19 20 29 20 35.5 C20 39.5 23.2 42 26.5 42 C28.8 42 30.6 40.7 31.4 39 C31.1 42.2 29.8 44.5 28 46 H36 C34.2 44.5 32.9 42.2 32.6 39 C33.4 40.7 35.2 42 37.5 42 C40.8 42 44 39.5 44 35.5 C44 29 32 19 32 19 Z' fill='%23181c24'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.4.3" />
+  <link rel="stylesheet" href="style.css?v=1.5.0" />
 </head>
 <body data-theme="emerald" data-handedness="right">
   <div class="table-felt-texture" aria-hidden="true"></div>
@@ -30,6 +30,7 @@
       <div class="brand">
         <span class="brand-suit" aria-hidden="true">♠</span>
         <h1 class="brand-title">Paciência</h1>
+        <button type="button" class="daily-pill hidden" id="daily-active-badge" title="Desafio diário ativo — clique para abrir a agenda"></button>
       </div>
 
       <section class="hud" aria-label="Estatísticas da partida">
@@ -95,6 +96,18 @@
         </button>
 
         <div class="utility-btns">
+          <button type="button" class="btn btn-icon-text" id="btn-stats" title="Estatísticas e Agenda Diária" aria-label="Abrir estatísticas e agenda de jogos diários">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+              <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+              <path d="M4 22h16" />
+              <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+              <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+              <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+            </svg>
+            <span class="btn-label">Placar</span>
+          </button>
+
           <button type="button" class="btn btn-icon-text btn-install hidden" id="btn-install" title="Instalar Paciência como aplicativo" aria-label="Instalar aplicativo">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -221,7 +234,7 @@
   </main>
 
   <footer class="site-footer" id="site-footer">
-    <small class="app-version" id="app-version">Paciência v1.4.3</small>
+    <small class="app-version" id="app-version">Paciência v1.5.0</small>
   </footer>
 
   <!-- Drag Layer for smooth pointer dragging -->
@@ -237,7 +250,8 @@
         <span>♠</span><span class="red">♥</span><span>♣</span><span class="red">♦</span>
       </div>
       <h2 id="victory-title">Vitória!</h2>
-      <p class="modal-subtitle">Todas as 52 cartas foram organizadas nas fundações.</p>
+      <p class="modal-subtitle" id="victory-subtitle">Todas as 52 cartas foram organizadas nas fundações.</p>
+      <div class="win-medal-banner hidden" id="win-medal-banner"></div>
 
       <div class="victory-stats">
         <div class="stat-box">
@@ -258,9 +272,146 @@
         </div>
       </div>
 
-      <div class="modal-actions">
+      <div class="modal-actions victory-actions">
+        <button type="button" class="btn btn-secondary" id="btn-win-agenda">Ver Agenda</button>
         <button type="button" class="btn btn-primary btn-lg" id="btn-play-again">Jogar Novamente</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Player Statistics & Daily Agenda Modal -->
+  <div class="modal-backdrop hidden" id="stats-modal" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+    <div class="modal-card stats-modal-card">
+      <div class="modal-header">
+        <h2 id="stats-title">Estatísticas &amp; Agenda</h2>
+        <button type="button" class="btn-close" id="btn-close-stats" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-tabs" role="tablist" aria-label="Seções do painel">
+        <button type="button" class="tab-btn active" id="tab-stats" role="tab" aria-selected="true" aria-controls="panel-stats">
+          Estatísticas
+        </button>
+        <button type="button" class="tab-btn" id="tab-calendar" role="tab" aria-selected="false" aria-controls="panel-calendar">
+          Agenda Diária
+        </button>
+      </div>
+
+      <!-- Tab 1: Local Player Statistics -->
+      <section class="tab-panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats">
+        <div class="stats-records-grid">
+          <div class="record-card">
+            <span class="stat-label">Recorde de Pontos</span>
+            <strong class="record-value" id="stat-best-score">0</strong>
+          </div>
+          <div class="record-card">
+            <span class="stat-label">Melhor Tempo</span>
+            <strong class="record-value" id="stat-best-time">--:--</strong>
+          </div>
+          <div class="record-card">
+            <span class="stat-label">Menos Jogadas</span>
+            <strong class="record-value" id="stat-best-moves">--</strong>
+          </div>
+          <div class="record-card">
+            <span class="stat-label">Taxa de Vitória</span>
+            <strong class="record-value" id="stat-win-rate">0%</strong>
+          </div>
+        </div>
+
+        <div class="stats-detail-grid">
+          <div class="detail-row">
+            <span>Partidas jogadas</span>
+            <strong id="stat-games-played">0</strong>
+          </div>
+          <div class="detail-row">
+            <span>Vitórias</span>
+            <strong id="stat-games-won">0</strong>
+          </div>
+          <div class="detail-row">
+            <span>Sequência atual</span>
+            <strong id="stat-current-streak">0</strong>
+          </div>
+          <div class="detail-row">
+            <span>Melhor sequência</span>
+            <strong id="stat-best-streak">0</strong>
+          </div>
+          <div class="detail-row">
+            <span>Média de pontos</span>
+            <strong id="stat-avg-score">0</strong>
+          </div>
+          <div class="detail-row">
+            <span>Tempo total jogado</span>
+            <strong id="stat-total-time">00:00</strong>
+          </div>
+        </div>
+
+        <div class="medals-summary" aria-label="Medalhas da agenda diária">
+          <div class="medal-pill gold">
+            <span class="medal-dot" aria-hidden="true"></span>
+            <span class="medal-name">Ouro</span>
+            <strong id="stat-medals-gold">0</strong>
+          </div>
+          <div class="medal-pill silver">
+            <span class="medal-dot" aria-hidden="true"></span>
+            <span class="medal-name">Prata</span>
+            <strong id="stat-medals-silver">0</strong>
+          </div>
+          <div class="medal-pill bronze">
+            <span class="medal-dot" aria-hidden="true"></span>
+            <span class="medal-name">Bronze</span>
+            <strong id="stat-medals-bronze">0</strong>
+          </div>
+        </div>
+
+        <div class="stats-footer-actions">
+          <button type="button" class="btn btn-danger-ghost" id="btn-reset-stats">Zerar Estatísticas</button>
+        </div>
+      </section>
+
+      <!-- Tab 2: Infinite Daily Challenge Calendar -->
+      <section class="tab-panel hidden" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar">
+        <div class="calendar-toolbar">
+          <div class="cal-nav-group">
+            <button type="button" class="btn btn-icon cal-nav-btn" id="cal-prev-year" title="Ano anterior" aria-label="Ano anterior">«</button>
+            <button type="button" class="btn btn-icon cal-nav-btn" id="cal-prev-month" title="Mês anterior" aria-label="Mês anterior">‹</button>
+          </div>
+
+          <div class="cal-title-wrap">
+            <strong class="cal-month-label" id="cal-month-label">Janeiro 2027</strong>
+            <button type="button" class="cal-today-btn" id="cal-today" title="Voltar para o mês atual">Hoje</button>
+          </div>
+
+          <div class="cal-nav-group">
+            <button type="button" class="btn btn-icon cal-nav-btn" id="cal-next-month" title="Próximo mês" aria-label="Próximo mês">›</button>
+            <button type="button" class="btn btn-icon cal-nav-btn" id="cal-next-year" title="Próximo ano" aria-label="Próximo ano">»</button>
+          </div>
+        </div>
+
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Dom</span>
+          <span>Seg</span>
+          <span>Ter</span>
+          <span>Qua</span>
+          <span>Qui</span>
+          <span>Sex</span>
+          <span>Sáb</span>
+        </div>
+
+        <div class="calendar-grid" id="cal-grid" role="grid" aria-label="Calendário de jogos diários"></div>
+
+        <div class="calendar-selected-bar" id="cal-selected-bar">
+          <div class="cal-selected-info">
+            <strong id="cal-day-title">Desafio de Hoje</strong>
+            <span id="cal-day-status">Partida solucionável • Vencendo hoje vale Ouro</span>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-play-daily">Jogar Dia</button>
+        </div>
+
+        <div class="calendar-legend" aria-label="Legenda das medalhas">
+          <span class="legend-item"><i class="legend-swatch gold"></i>Ouro: vencido na data</span>
+          <span class="legend-item"><i class="legend-swatch silver"></i>Prata: após o dia atual</span>
+          <span class="legend-item"><i class="legend-swatch bronze"></i>Bronze: jogo passado</span>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -319,6 +470,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.4.3"></script>
+  <script src="game.js?v=1.5.0"></script>
 </body>
 </html>
