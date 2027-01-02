@@ -13,14 +13,14 @@
   <meta property="og:title" content="Paciência — Klondike Clássico" />
   <meta property="og:description" content="Jogo clássico de baralho Paciência (Klondike) instalável como app no Android e iOS." />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=1.8.0" />
+  <link rel="manifest" href="manifest.webmanifest?v=1.9.0" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f3d28'/%3E%3Crect x='12' y='8' width='40' height='48' rx='6' fill='%23fcfbf7' stroke='%23d4af37' stroke-width='2'/%3E%3Cpath d='M32 19 C32 19 20 29 20 35.5 C20 39.5 23.2 42 26.5 42 C28.8 42 30.6 40.7 31.4 39 C31.1 42.2 29.8 44.5 28 46 H36 C34.2 44.5 32.9 42.2 32.6 39 C33.4 40.7 35.2 42 37.5 42 C40.8 42 44 39.5 44 35.5 C44 29 32 19 32 19 Z' fill='%23181c24'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.8.0" />
+  <link rel="stylesheet" href="style.css?v=1.9.0" />
 </head>
 <body data-theme="emerald" data-handedness="right">
   <div class="table-felt-texture" aria-hidden="true"></div>
@@ -287,7 +287,7 @@
         <span>Refazer</span>
       </button>
     </div>
-    <small class="app-version" id="app-version">Paciência v1.8.0</small>
+    <small class="app-version" id="app-version">Paciência v1.9.0</small>
   </footer>
 
   <!-- Undo Timeline Slider Popover -->
@@ -335,23 +335,26 @@
       <div class="win-records-banner hidden" id="win-records-banner" role="status"></div>
 
       <div class="victory-stats">
-        <div class="stat-box" id="win-stat-score">
+        <div class="stat-box is-clickable" id="win-stat-score" role="button" tabindex="0" data-top10-metric="score" title="Ver Top 10 Pontuações" aria-label="Ver Top 10 Pontuações">
           <span class="stat-label">Pontuação</span>
           <strong class="stat-value" id="win-score">0</strong>
           <span class="stat-record-badge hidden" id="win-score-badge">★ Novo Recorde</span>
           <span class="stat-meta" id="win-score-meta"></span>
+          <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
         </div>
-        <div class="stat-box" id="win-stat-time">
+        <div class="stat-box is-clickable" id="win-stat-time" role="button" tabindex="0" data-top10-metric="time" title="Ver Top 10 Melhores Tempos" aria-label="Ver Top 10 Melhores Tempos">
           <span class="stat-label">Tempo</span>
           <strong class="stat-value" id="win-time">00:00</strong>
           <span class="stat-record-badge hidden" id="win-time-badge">★ Novo Recorde</span>
           <span class="stat-meta" id="win-time-meta"></span>
+          <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
         </div>
-        <div class="stat-box" id="win-stat-moves">
+        <div class="stat-box is-clickable" id="win-stat-moves" role="button" tabindex="0" data-top10-metric="moves" title="Ver Top 10 Melhores Movimentos" aria-label="Ver Top 10 Melhores Movimentos">
           <span class="stat-label">Jogadas</span>
           <strong class="stat-value" id="win-moves">0</strong>
           <span class="stat-record-badge hidden" id="win-moves-badge">★ Novo Recorde</span>
           <span class="stat-meta" id="win-moves-meta"></span>
+          <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
         </div>
         <div class="stat-box" id="win-stat-streak">
           <span class="stat-label">Sequência</span>
@@ -359,6 +362,15 @@
           <span class="stat-record-badge hidden" id="win-streak-badge">★ Novo Recorde</span>
           <span class="stat-meta" id="win-streak-meta"></span>
         </div>
+      </div>
+
+      <div class="time-chart-card victory-time-chart" id="win-time-chart-card" aria-label="Gráfico de jogos vencidos por faixa de tempo">
+        <div class="time-chart-header">
+          <span class="time-chart-title">Vitórias por Faixa de Tempo</span>
+          <span class="time-chart-summary" id="win-time-chart-summary">Sem dados</span>
+        </div>
+        <div class="time-chart-bars" id="win-time-chart-bars" role="img" aria-label="Distribuição de vitórias por faixa de tempo"></div>
+        <div class="time-chart-footnote" id="win-time-chart-footnote"></div>
       </div>
 
       <div class="modal-actions victory-actions">
@@ -388,18 +400,27 @@
       <!-- Tab 1: Local Player Statistics -->
       <section class="tab-panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats">
         <div class="stats-records-grid">
-          <div class="record-card">
-            <span class="stat-label">Recorde de Pontos</span>
+          <div class="record-card is-clickable" id="record-card-score" role="button" tabindex="0" data-top10-metric="score" title="Ver Top 10 Pontuações" aria-label="Ver Top 10 Pontuações">
+            <div class="record-card-top">
+              <span class="stat-label">Recorde de Pontos</span>
+              <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
+            </div>
             <strong class="record-value" id="stat-best-score">0</strong>
             <span class="record-mode-badge hidden" id="stat-best-score-mode"></span>
           </div>
-          <div class="record-card">
-            <span class="stat-label">Melhor Tempo</span>
+          <div class="record-card is-clickable" id="record-card-time" role="button" tabindex="0" data-top10-metric="time" title="Ver Top 10 Melhores Tempos" aria-label="Ver Top 10 Melhores Tempos">
+            <div class="record-card-top">
+              <span class="stat-label">Melhor Tempo</span>
+              <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
+            </div>
             <strong class="record-value" id="stat-best-time">--:--</strong>
             <span class="record-mode-badge hidden" id="stat-best-time-mode"></span>
           </div>
-          <div class="record-card">
-            <span class="stat-label">Melhor Movimento</span>
+          <div class="record-card is-clickable" id="record-card-moves" role="button" tabindex="0" data-top10-metric="moves" title="Ver Top 10 Melhores Movimentos" aria-label="Ver Top 10 Melhores Movimentos">
+            <div class="record-card-top">
+              <span class="stat-label">Melhor Movimento</span>
+              <span class="top10-chip" aria-hidden="true">Top 10 ›</span>
+            </div>
             <strong class="record-value" id="stat-best-moves">--</strong>
             <span class="record-mode-badge hidden" id="stat-best-moves-mode"></span>
           </div>
@@ -574,6 +595,25 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.8.0"></script>
+  <!-- Top 10 Records Modal -->
+  <div class="modal-backdrop top10-backdrop hidden" id="top10-modal" role="dialog" aria-modal="true" aria-labelledby="top10-title">
+    <div class="modal-card top10-modal-card">
+      <div class="modal-header">
+        <h2 id="top10-title">Top 10 Recordes</h2>
+        <button type="button" class="btn-close" id="btn-close-top10" aria-label="Fechar">✕</button>
+      </div>
+
+      <div class="modal-tabs top10-tabs" role="tablist" aria-label="Categoria do Top 10">
+        <button type="button" class="tab-btn active" id="top10-tab-score" data-top10-tab="score" role="tab" aria-selected="true">Pontos</button>
+        <button type="button" class="tab-btn" id="top10-tab-time" data-top10-tab="time" role="tab" aria-selected="false">Tempo</button>
+        <button type="button" class="tab-btn" id="top10-tab-moves" data-top10-tab="moves" role="tab" aria-selected="false">Movimentos</button>
+      </div>
+
+      <ol class="top10-list" id="top10-list" aria-label="Lista dos 10 melhores resultados"></ol>
+      <p class="top10-empty hidden" id="top10-empty">Vença partidas para preencher o ranking Top 10.</p>
+    </div>
+  </div>
+
+  <script src="game.js?v=1.9.0"></script>
 </body>
 </html>
