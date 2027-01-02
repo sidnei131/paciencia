@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.6.2';
+  const GAME_VERSION = '1.7.0';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1638,6 +1638,14 @@
         dragLayer: document.getElementById('drag-layer'),
         btnUndo: document.getElementById('btn-undo'),
         btnRedo: document.getElementById('btn-redo'),
+        undoSliderPanel: document.getElementById('undo-slider-panel'),
+        undoSliderRange: document.getElementById('undo-slider-range'),
+        undoSliderLabel: document.getElementById('undo-slider-label'),
+        undoSliderMeta: document.getElementById('undo-slider-meta'),
+        undoSliderMaxLabel: document.getElementById('undo-slider-max-label'),
+        btnUndoStepBack: document.getElementById('btn-undo-step-back'),
+        btnUndoStepFwd: document.getElementById('btn-undo-step-fwd'),
+        btnCloseUndoSlider: document.getElementById('btn-close-undo-slider'),
         btnHint: document.getElementById('btn-hint'),
         btnRestart: document.getElementById('btn-restart'),
         btnNewGame: document.getElementById('btn-new-game'),
@@ -1759,6 +1767,8 @@
       this.tableaus = [[], [], [], [], [], [], []];
       this.history = [];
       this.redoHistory = [];
+      this.undoSliderOpen = false;
+      this.lastSliderSoundAt = 0;
       this.score = 0;
       this.moves = 0;
       this.elapsedSeconds = 0;
@@ -2190,6 +2200,7 @@
         this.autoCompleteTimer = null;
       }
       this.cascade.stop();
+      this.closeUndoSlider();
       this.dom.victoryModal.classList.add('hidden');
       this.dom.btnAutoComplete.classList.add('hidden');
 
@@ -2288,7 +2299,7 @@
       this.dom.score.textContent = String(this.score);
       this.dom.moves.textContent = String(this.moves);
       this.dom.timer.textContent = this.formatTime(this.elapsedSeconds);
-      this.dom.btnUndo.disabled = this.history.length === 0 || this.autoCompleting || this.hasWon;
+      this.dom.btnUndo.disabled = this.getHistoryTotal() === 0 || this.autoCompleting || this.hasWon;
       if (this.dom.btnRedo) {
         this.dom.btnRedo.disabled = this.redoHistory.length === 0 || this.autoCompleting || this.hasWon;
       }
@@ -2301,6 +2312,7 @@
           completedDailyLocked ||
           (this.moves === 0 && !this.hasWon);
       }
+      this.syncUndoSliderUI();
     }
 
     showToast(message, duration = 2200) {
@@ -2313,7 +2325,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // History / Undo & Redo
+    // History / Undo Timeline Slider & Redo
     // ------------------------------------------------------------------------
 
     cloneCards(list) {
@@ -2335,10 +2347,10 @@
     }
 
     restoreSnapshot(snap) {
-      this.stock = snap.stock;
-      this.waste = snap.waste;
-      this.foundations = snap.foundations;
-      this.tableaus = snap.tableaus;
+      this.stock = this.cloneCards(snap.stock);
+      this.waste = this.cloneCards(snap.waste);
+      this.foundations = snap.foundations.map((f) => this.cloneCards(f));
+      this.tableaus = snap.tableaus.map((t) => this.cloneCards(t));
       this.score = snap.score;
       this.moves = snap.moves;
       this.scoredFoundationCards = new Set(snap.scoredFoundationCards);
@@ -2351,6 +2363,147 @@
     saveSnapshot() {
       this.history.push(this.captureSnapshot());
       this.redoHistory = [];
+      if (this.undoSliderOpen) {
+        this.closeUndoSlider();
+      }
+    }
+
+    getHistoryTotal() {
+      return this.history.length + this.redoHistory.length;
+    }
+
+    jumpToHistoryIndex(targetIndex, options = {}) {
+      if (this.autoCompleting || this.hasWon) return false;
+      const { playSound = true, persist = true } = options;
+      const total = this.getHistoryTotal();
+      if (total === 0) return false;
+
+      const clamped = Math.max(0, Math.min(total, Math.round(Number(targetIndex) || 0)));
+      const current = this.history.length;
+      if (clamped === current) {
+        this.syncUndoSliderUI();
+        return false;
+      }
+
+      const timeline = [
+        ...this.history,
+        this.captureSnapshot(),
+        ...this.redoHistory.slice().reverse(),
+      ];
+      const targetSnap = timeline[clamped];
+      if (!targetSnap) return false;
+
+      this.history = timeline.slice(0, clamped);
+      this.redoHistory = timeline.slice(clamped + 1).reverse();
+      this.restoreSnapshot(targetSnap);
+
+      if (playSound) {
+        const now = Date.now();
+        if (now - this.lastSliderSoundAt >= 70) {
+          this.lastSliderSoundAt = now;
+          this.sound.playFlip();
+        }
+      }
+
+      this.render();
+      this.checkPostMoveState();
+      if (persist) {
+        this.saveActiveGame();
+      }
+      return true;
+    }
+
+    syncUndoSliderUI() {
+      const panel = this.dom.undoSliderPanel;
+      const range = this.dom.undoSliderRange;
+      if (!panel || !range) return;
+
+      const total = this.getHistoryTotal();
+      const current = this.history.length;
+
+      if (total === 0 || this.autoCompleting || this.hasWon) {
+        if (this.undoSliderOpen) {
+          this.closeUndoSlider();
+        }
+        range.min = '0';
+        range.max = '0';
+        range.value = '0';
+        if (range.style && typeof range.style.setProperty === 'function') {
+          range.style.setProperty('--slider-pct', '0%');
+        }
+        return;
+      }
+
+      range.min = '0';
+      range.max = String(total);
+      range.value = String(current);
+      const pct = total > 0 ? `${(current / total) * 100}%` : '0%';
+      if (range.style && typeof range.style.setProperty === 'function') {
+        range.style.setProperty('--slider-pct', pct);
+      }
+
+      if (this.dom.undoSliderLabel) {
+        if (current === 0) {
+          this.dom.undoSliderLabel.textContent = `Início do jogo (0 / ${total})`;
+        } else if (current === total) {
+          this.dom.undoSliderLabel.textContent = `Momento atual (${current} / ${total})`;
+        } else {
+          this.dom.undoSliderLabel.textContent = `Jogada ${current} de ${total}`;
+        }
+      }
+
+      if (this.dom.undoSliderMeta) {
+        this.dom.undoSliderMeta.textContent = `${this.score} pts`;
+      }
+
+      if (this.dom.undoSliderMaxLabel) {
+        this.dom.undoSliderMaxLabel.textContent = `Atual (${total})`;
+      }
+
+      if (this.dom.btnUndoStepBack) {
+        this.dom.btnUndoStepBack.disabled = current <= 0;
+      }
+      if (this.dom.btnUndoStepFwd) {
+        this.dom.btnUndoStepFwd.disabled = current >= total;
+      }
+    }
+
+    openUndoSlider() {
+      if (this.autoCompleting || this.hasWon || this.getHistoryTotal() === 0) return;
+      if (!this.dom.undoSliderPanel) {
+        this.undo();
+        return;
+      }
+      this.undoSliderOpen = true;
+      this.dom.undoSliderPanel.classList.remove('hidden');
+      if (this.dom.btnUndo) {
+        this.dom.btnUndo.classList.add('is-open');
+        this.dom.btnUndo.setAttribute('aria-expanded', 'true');
+      }
+      this.syncUndoSliderUI();
+    }
+
+    closeUndoSlider(options = {}) {
+      const wasOpen = this.undoSliderOpen;
+      this.undoSliderOpen = false;
+      if (this.dom.undoSliderPanel) {
+        this.dom.undoSliderPanel.classList.add('hidden');
+      }
+      if (this.dom.btnUndo) {
+        this.dom.btnUndo.classList.remove('is-open');
+        this.dom.btnUndo.setAttribute('aria-expanded', 'false');
+      }
+      if (wasOpen && options.persist) {
+        this.saveActiveGame();
+      }
+    }
+
+    toggleUndoSlider() {
+      if (this.undoSliderOpen) {
+        this.closeUndoSlider({ persist: true });
+      } else {
+        this.openUndoSlider();
+      }
     }
 
     undo() {
@@ -3948,10 +4101,55 @@
         }
       });
 
-      // Topbar Buttons
-      this.dom.btnUndo.addEventListener('click', () => this.undo());
+      // Bottom Undo Timeline Slider & Redo Buttons
+      this.dom.btnUndo.addEventListener('click', (e) => {
+        if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+        this.toggleUndoSlider();
+      });
       if (this.dom.btnRedo) {
         this.dom.btnRedo.addEventListener('click', () => this.redo());
+      }
+      if (this.dom.undoSliderRange) {
+        this.dom.undoSliderRange.addEventListener('input', (e) => {
+          this.jumpToHistoryIndex(Number(e.target.value), { playSound: true, persist: false });
+        });
+        this.dom.undoSliderRange.addEventListener('change', (e) => {
+          this.jumpToHistoryIndex(Number(e.target.value), { playSound: false, persist: true });
+          this.saveActiveGame();
+        });
+      }
+      if (this.dom.btnUndoStepBack) {
+        this.dom.btnUndoStepBack.addEventListener('click', () => this.undo());
+      }
+      if (this.dom.btnUndoStepFwd) {
+        this.dom.btnUndoStepFwd.addEventListener('click', () => this.redo());
+      }
+      if (this.dom.btnCloseUndoSlider) {
+        this.dom.btnCloseUndoSlider.addEventListener('click', () => {
+          this.closeUndoSlider({ persist: true });
+        });
+      }
+      if (this.dom.undoSliderPanel && typeof document.addEventListener === 'function') {
+        document.addEventListener('pointerdown', (e) => {
+          if (!this.undoSliderOpen) return;
+          const target = e && e.target;
+          const inPanel =
+            target &&
+            typeof this.dom.undoSliderPanel.contains === 'function' &&
+            this.dom.undoSliderPanel.contains(target);
+          const inUndoBtn =
+            target &&
+            this.dom.btnUndo &&
+            typeof this.dom.btnUndo.contains === 'function' &&
+            this.dom.btnUndo.contains(target);
+          const inRedoBtn =
+            target &&
+            this.dom.btnRedo &&
+            typeof this.dom.btnRedo.contains === 'function' &&
+            this.dom.btnRedo.contains(target);
+          if (inPanel || inUndoBtn || inRedoBtn) return;
+          this.closeUndoSlider({ persist: true });
+        });
       }
       this.dom.btnHint.addEventListener('click', () => this.showHint());
       if (this.dom.btnRestart) {
@@ -4240,10 +4438,9 @@
 
       // Global Keyboard Shortcuts
       window.addEventListener('keydown', (e) => {
-        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-
         if (e.key === 'Escape') {
           closeMusicMenu();
+          this.closeUndoSlider({ persist: true });
           this.dom.rulesModal.classList.add('hidden');
           if (this.dom.installModal) this.dom.installModal.classList.add('hidden');
           if (this.dom.statsModal) {
@@ -4256,6 +4453,8 @@
           }
           return;
         }
+
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
 
         if (
           !this.dom.rulesModal.classList.contains('hidden') ||

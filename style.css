@@ -526,6 +526,235 @@ body[data-theme="burgundy"] .btn-history-lg:hover:not(:disabled) {
   flex-shrink: 0;
 }
 
+.btn-history-lg.is-open {
+  background: rgba(30, 68, 49, 0.96);
+  border-color: hsla(44, 84%, 70%, 0.85);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 0 2px hsla(44, 84%, 66%, 0.25);
+  color: #fff8de;
+}
+
+body[data-theme="navy"] .btn-history-lg.is-open {
+  background: rgba(28, 52, 92, 0.96);
+}
+
+body[data-theme="burgundy"] .btn-history-lg.is-open {
+  background: rgba(78, 25, 40, 0.96);
+}
+
+/* Undo Timeline Slider Popover (fixed above bottom dock so tableau never shifts) */
+.undo-slider-panel {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 60;
+  width: min(420px, calc(100vw - 20px));
+  padding: 12px 14px 10px;
+  border-radius: 18px;
+  background: rgba(11, 30, 21, 0.95);
+  border: 1px solid hsla(44, 72%, 68%, 0.44);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  animation: undoPanelSlideUp 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body[data-theme="navy"] .undo-slider-panel {
+  background: rgba(13, 25, 48, 0.96);
+}
+
+body[data-theme="burgundy"] .undo-slider-panel {
+  background: rgba(44, 13, 22, 0.96);
+}
+
+.undo-slider-panel.hidden {
+  display: none;
+}
+
+@keyframes undoPanelSlideUp {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.undo-slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.undo-slider-status {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.undo-slider-status strong {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #fffaf0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.undo-slider-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--gold-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.btn-undo-close {
+  border: 1px solid hsla(44, 65%, 70%, 0.42);
+  background: hsla(44, 72%, 58%, 0.18);
+  color: #fff5d6;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  flex-shrink: 0;
+}
+
+.btn-undo-close:hover {
+  background: hsla(44, 72%, 58%, 0.3);
+  border-color: hsla(44, 80%, 74%, 0.7);
+}
+
+.btn-undo-close:active {
+  transform: scale(0.96);
+}
+
+.undo-slider-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-slider-step {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fffdf6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease, opacity 0.14s ease;
+}
+
+.btn-slider-step:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: hsla(44, 72%, 70%, 0.52);
+}
+
+.btn-slider-step:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.btn-slider-step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.undo-slider-range {
+  --slider-pct: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.undo-slider-range:focus {
+  outline: none;
+}
+
+.undo-slider-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    #e5c158 0%,
+    #f5dc88 var(--slider-pct),
+    rgba(255, 255, 255, 0.2) var(--slider-pct),
+    rgba(255, 255, 255, 0.2) 100%
+  );
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.undo-slider-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fff8dc 0%, #f1ca5c 55%, #c99724 100%);
+  border: 2px solid #fffdf5;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(241, 202, 92, 0.22);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.undo-slider-range:active::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 5px rgba(241, 202, 92, 0.34);
+}
+
+.undo-slider-range::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.undo-slider-range::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e5c158, #f5dc88);
+}
+
+.undo-slider-range::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #fff8dc 0%, #f1ca5c 55%, #c99724 100%);
+  border: 2px solid #fffdf5;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45), 0 0 0 3px rgba(241, 202, 92, 0.22);
+  transition: transform 0.12s ease;
+}
+
+.undo-slider-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 48px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(244, 241, 232, 0.62);
+}
+
 .btn-install {
   background: hsla(152, 54%, 34%, 0.42);
   border-color: hsla(44, 72%, 68%, 0.42);
@@ -1967,6 +2196,37 @@ kbd {
 
   .autocomplete-btn {
     bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .undo-slider-panel {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+    width: calc(100vw - 16px);
+    max-width: 420px;
+    padding: 12px 12px 10px;
+  }
+
+  .btn-slider-step {
+    width: 42px;
+    height: 42px;
+  }
+
+  .undo-slider-range {
+    height: 42px;
+  }
+
+  .undo-slider-range::-webkit-slider-thumb {
+    width: 28px;
+    height: 28px;
+    margin-top: -11px;
+  }
+
+  .undo-slider-range::-moz-range-thumb {
+    width: 28px;
+    height: 28px;
+  }
+
+  .undo-slider-scale {
+    padding: 0 52px;
   }
 
   .board {

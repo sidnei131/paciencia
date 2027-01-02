@@ -13,14 +13,14 @@
   <meta property="og:title" content="Paciência — Klondike Clássico" />
   <meta property="og:description" content="Jogo clássico de baralho Paciência (Klondike) instalável como app no Android e iOS." />
   <meta property="og:type" content="website" />
-  <link rel="manifest" href="manifest.webmanifest?v=1.6.2" />
+  <link rel="manifest" href="manifest.webmanifest?v=1.7.0" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f3d28'/%3E%3Crect x='12' y='8' width='40' height='48' rx='6' fill='%23fcfbf7' stroke='%23d4af37' stroke-width='2'/%3E%3Cpath d='M32 19 C32 19 20 29 20 35.5 C20 39.5 23.2 42 26.5 42 C28.8 42 30.6 40.7 31.4 39 C31.1 42.2 29.8 44.5 28 46 H36 C34.2 44.5 32.9 42.2 32.6 39 C33.4 40.7 35.2 42 37.5 42 C40.8 42 44 39.5 44 35.5 C44 29 32 19 32 19 Z' fill='%23181c24'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=1.6.2" />
+  <link rel="stylesheet" href="style.css?v=1.7.0" />
 </head>
 <body data-theme="emerald" data-handedness="right">
   <div class="table-felt-texture" aria-hidden="true"></div>
@@ -271,7 +271,7 @@
 
   <footer class="site-footer" id="site-footer">
     <div class="bottom-history-group" role="group" aria-label="Desfazer e refazer jogadas">
-      <button type="button" class="btn btn-history-lg" id="btn-undo" title="Desfazer última jogada (Ctrl+Z)" aria-label="Desfazer última jogada" disabled>
+      <button type="button" class="btn btn-history-lg" id="btn-undo" title="Retroceder jogadas (Ctrl+Z)" aria-label="Retroceder jogadas" aria-haspopup="dialog" aria-expanded="false" disabled>
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M9 14 4 9l5-5" />
           <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" />
@@ -287,8 +287,45 @@
         <span>Refazer</span>
       </button>
     </div>
-    <small class="app-version" id="app-version">Paciência v1.6.2</small>
+    <small class="app-version" id="app-version">Paciência v1.7.0</small>
   </footer>
+
+  <!-- Undo Timeline Slider Popover -->
+  <div class="undo-slider-panel hidden" id="undo-slider-panel" role="dialog" aria-label="Retroceder jogadas">
+    <div class="undo-slider-header">
+      <div class="undo-slider-status">
+        <strong id="undo-slider-label">Jogada 0 de 0</strong>
+        <span class="undo-slider-meta" id="undo-slider-meta">0 pts</span>
+      </div>
+      <button type="button" class="btn-undo-close" id="btn-close-undo-slider" aria-label="Fechar controle de retrocesso">Concluir</button>
+    </div>
+    <div class="undo-slider-controls">
+      <button type="button" class="btn-slider-step" id="btn-undo-step-back" title="Voltar 1 jogada" aria-label="Voltar 1 jogada">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m15 18-6-6 6-6" />
+        </svg>
+      </button>
+      <input
+        type="range"
+        class="undo-slider-range"
+        id="undo-slider-range"
+        min="0"
+        max="0"
+        value="0"
+        step="1"
+        aria-label="Linha do tempo das jogadas"
+      />
+      <button type="button" class="btn-slider-step" id="btn-undo-step-fwd" title="Avançar 1 jogada" aria-label="Avançar 1 jogada">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 18 6-6-6-6" />
+        </svg>
+      </button>
+    </div>
+    <div class="undo-slider-scale" aria-hidden="true">
+      <span>Início</span>
+      <span id="undo-slider-max-label">Atual</span>
+    </div>
+  </div>
 
   <!-- Drag Layer for smooth pointer dragging -->
   <div class="drag-layer" id="drag-layer" aria-hidden="true"></div>
@@ -538,6 +575,6 @@
     </div>
   </div>
 
-  <script src="game.js?v=1.6.2"></script>
+  <script src="game.js?v=1.7.0"></script>
 </body>
 </html>
