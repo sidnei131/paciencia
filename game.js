@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.7.0';
+  const GAME_VERSION = '1.7.1';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -2299,7 +2299,7 @@
       this.dom.score.textContent = String(this.score);
       this.dom.moves.textContent = String(this.moves);
       this.dom.timer.textContent = this.formatTime(this.elapsedSeconds);
-      this.dom.btnUndo.disabled = this.getHistoryTotal() === 0 || this.autoCompleting || this.hasWon;
+      this.dom.btnUndo.disabled = this.history.length === 0 || this.autoCompleting || this.hasWon;
       if (this.dom.btnRedo) {
         this.dom.btnRedo.disabled = this.redoHistory.length === 0 || this.autoCompleting || this.hasWon;
       }
@@ -4104,7 +4104,9 @@
       // Bottom Undo Timeline Slider & Redo Buttons
       this.dom.btnUndo.addEventListener('click', (e) => {
         if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-        this.toggleUndoSlider();
+        if (this.autoCompleting || this.hasWon || this.history.length === 0) return;
+        this.undo();
+        this.openUndoSlider();
       });
       if (this.dom.btnRedo) {
         this.dom.btnRedo.addEventListener('click', () => this.redo());
