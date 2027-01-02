@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.7.2';
+  const GAME_VERSION = '1.7.3';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1643,8 +1643,6 @@
         undoSliderLabel: document.getElementById('undo-slider-label'),
         undoSliderMeta: document.getElementById('undo-slider-meta'),
         undoSliderMaxLabel: document.getElementById('undo-slider-max-label'),
-        btnUndoStepBack: document.getElementById('btn-undo-step-back'),
-        btnUndoStepFwd: document.getElementById('btn-undo-step-fwd'),
         btnCloseUndoSlider: document.getElementById('btn-close-undo-slider'),
         btnHint: document.getElementById('btn-hint'),
         btnRestart: document.getElementById('btn-restart'),
@@ -2599,13 +2597,6 @@
 
       if (this.dom.undoSliderMaxLabel) {
         this.dom.undoSliderMaxLabel.textContent = `Atual (${total})`;
-      }
-
-      if (this.dom.btnUndoStepBack) {
-        this.dom.btnUndoStepBack.disabled = current <= 0;
-      }
-      if (this.dom.btnUndoStepFwd) {
-        this.dom.btnUndoStepFwd.disabled = current >= total;
       }
     }
 
@@ -4260,12 +4251,6 @@
           this.jumpToHistoryIndex(Number(e.target.value), { playSound: false, persist: true });
           this.saveActiveGame();
         });
-      }
-      if (this.dom.btnUndoStepBack) {
-        this.dom.btnUndoStepBack.addEventListener('click', () => this.undo());
-      }
-      if (this.dom.btnUndoStepFwd) {
-        this.dom.btnUndoStepFwd.addEventListener('click', () => this.redo());
       }
       if (this.dom.btnCloseUndoSlider) {
         this.dom.btnCloseUndoSlider.addEventListener('click', () => {
