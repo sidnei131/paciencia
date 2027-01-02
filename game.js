@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.9.0';
+  const GAME_VERSION = '1.9.1';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1774,11 +1774,12 @@
       this.backfillWinTimesIfNeeded();
       this.backfillWinRecordsIfNeeded();
 
-      // Calendar UI State (infinite navigation)
+      // Calendar UI State (infinite navigation, defaulting to nearest unsolved day)
       const now = new Date();
       this.calViewYear = now.getFullYear();
       this.calViewMonth = now.getMonth();
       this.calSelectedKey = getLocalTodayKey();
+      this.focusCalendarDate(this.getNearestUnsolvedDailyKey());
       this.activeStatsTab = 'stats';
       this.activeTop10Metric = 'score';
       this.lastWinRecordId = null;
@@ -3664,6 +3665,35 @@
     // Statistics & Infinite Daily Calendar UI
     // ------------------------------------------------------------------------
 
+    getNearestUnsolvedDailyKey() {
+      const latest = this.loadDailyRecords();
+      if (latest && typeof latest === 'object') {
+        this.dailyRecords = { ...latest, ...this.dailyRecords };
+      }
+      const completed = this.dailyRecords || {};
+      const now = new Date();
+      // Local noon avoids DST boundary edge cases when stepping backwards day by day
+      const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+      const maxLookbackDays = Math.max(36500, Object.keys(completed).length + 365);
+
+      for (let i = 0; i <= maxLookbackDays; i++) {
+        const key = formatDateKey(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
+        if (!completed[key]) {
+          return key;
+        }
+        cursor.setDate(cursor.getDate() - 1);
+      }
+      return getLocalTodayKey();
+    }
+
+    focusCalendarDate(dateKey) {
+      const parsed = parseDateKey(dateKey);
+      if (!parsed) return;
+      this.calViewYear = parsed.year;
+      this.calViewMonth = parsed.monthIndex;
+      this.calSelectedKey = dateKey;
+    }
+
     openStatsModal(tab = 'stats') {
       if (!this.dom.statsModal) return;
       this.resetResetConfirm();
@@ -3688,6 +3718,7 @@
       if (isStats) {
         this.renderStatsPanel();
       } else {
+        this.focusCalendarDate(this.getNearestUnsolvedDailyKey());
         this.renderCalendar();
       }
     }
@@ -4775,14 +4806,6 @@
       }
       if (this.dom.dailyActiveBadge) {
         this.dom.dailyActiveBadge.addEventListener('click', () => {
-          if (this.activeDailyKey) {
-            const p = parseDateKey(this.activeDailyKey);
-            if (p) {
-              this.calViewYear = p.year;
-              this.calViewMonth = p.monthIndex;
-              this.calSelectedKey = this.activeDailyKey;
-            }
-          }
           this.openStatsModal('calendar');
         });
       }
