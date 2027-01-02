@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.7.3';
+  const GAME_VERSION = '1.8.0';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -154,6 +154,15 @@
     silver: 'Prata',
     bronze: 'Bronze',
   };
+
+  const WIN_TIME_BUCKETS = [
+    { id: 'lt2', label: '< 2m', fullLabel: 'Menos de 2 min', min: 0, max: 119 },
+    { id: '2to3', label: '2–3m', fullLabel: '2 a 3 min', min: 120, max: 179 },
+    { id: '3to5', label: '3–5m', fullLabel: '3 a 5 min', min: 180, max: 299 },
+    { id: '5to8', label: '5–8m', fullLabel: '5 a 8 min', min: 300, max: 479 },
+    { id: '8to12', label: '8–12m', fullLabel: '8 a 12 min', min: 480, max: 719 },
+    { id: '12p', label: '12m+', fullLabel: '12 min ou mais', min: 720, max: Infinity },
+  ];
 
   function formatDateKey(year, monthIndex, day) {
     const y = year < 0 ? `-${String(Math.abs(year)).padStart(4, '0')}` : String(year).padStart(4, '0');
@@ -1693,6 +1702,9 @@
         statMedalsGold: document.getElementById('stat-medals-gold'),
         statMedalsSilver: document.getElementById('stat-medals-silver'),
         statMedalsBronze: document.getElementById('stat-medals-bronze'),
+        timeChartBars: document.getElementById('time-chart-bars'),
+        timeChartSummary: document.getElementById('time-chart-summary'),
+        timeChartFootnote: document.getElementById('time-chart-footnote'),
         btnResetStats: document.getElementById('btn-reset-stats'),
         calPrevYear: document.getElementById('cal-prev-year'),
         calPrevMonth: document.getElementById('cal-prev-month'),
@@ -1748,6 +1760,7 @@
       this.handedness = localStorage.getItem(STORAGE_KEYS.HANDEDNESS) === 'left' ? 'left' : 'right';
       this.stats = this.loadStats();
       this.dailyRecords = this.loadDailyRecords();
+      this.backfillWinTimesIfNeeded();
 
       // Calendar UI State (infinite navigation)
       const now = new Date();
@@ -1825,6 +1838,8 @@
         bestMovesDate: null,
         totalWinScore: 0,
         totalPlayTimeSec: 0,
+        winTimes: [],
+        winTimesBackfilledV180: false,
       };
     }
 
@@ -1845,12 +1860,20 @@
           : Array.isArray(parsed.abandonedDailyDates)
           ? Array.from(new Set(parsed.abandonedDailyDates.filter((k) => typeof k === 'string')))
           : [];
+        const winTimes = Array.isArray(parsed.winTimes)
+          ? parsed.winTimes
+              .map((t) => Number(t))
+              .filter((t) => Number.isFinite(t) && t >= 0)
+              .map((t) => Math.round(t))
+          : [];
         const loaded = {
           ...base,
           ...parsed,
           gamesWon,
           gamesPlayed,
           abandonedDailyDates,
+          winTimes,
+          winTimesBackfilledV180: Boolean(parsed.winTimesBackfilledV180),
           winRateMigrationV157: true,
           bestScore: Math.max(base.bestScore, Number(parsed.bestScore) || 0),
         };
@@ -1865,6 +1888,33 @@
       } catch (_) {
         return base;
       }
+    }
+
+    backfillWinTimesIfNeeded() {
+      if (!Array.isArray(this.stats.winTimes)) {
+        this.stats.winTimes = [];
+      }
+      if (this.stats.winTimesBackfilledV180) return;
+
+      const recovered = [];
+      Object.values(this.dailyRecords || {}).forEach((rec) => {
+        if (rec && Number.isFinite(Number(rec.bestTimeSec)) && Number(rec.bestTimeSec) >= 0) {
+          recovered.push(Math.round(Number(rec.bestTimeSec)));
+        }
+      });
+      if (
+        this.stats.bestTimeSec !== null &&
+        Number.isFinite(Number(this.stats.bestTimeSec)) &&
+        this.stats.bestTimeMode === 'free'
+      ) {
+        recovered.push(Math.round(Number(this.stats.bestTimeSec)));
+      }
+
+      if (this.stats.winTimes.length === 0 && recovered.length > 0) {
+        this.stats.winTimes = recovered;
+      }
+      this.stats.winTimesBackfilledV180 = true;
+      this.saveStats();
     }
 
     saveStats() {
@@ -3337,6 +3387,10 @@
 
       this.stats.totalWinScore += this.score;
       this.stats.totalPlayTimeSec += this.elapsedSeconds;
+      if (!Array.isArray(this.stats.winTimes)) {
+        this.stats.winTimes = [];
+      }
+      this.stats.winTimes.push(Math.max(0, Math.round(this.elapsedSeconds)));
       this.gameTimeFlushed = true;
       this.clearSavedGame();
       this.saveStats();
@@ -3538,6 +3592,96 @@
       if (this.dom.statMedalsGold) this.dom.statMedalsGold.textContent = String(medals.gold);
       if (this.dom.statMedalsSilver) this.dom.statMedalsSilver.textContent = String(medals.silver);
       if (this.dom.statMedalsBronze) this.dom.statMedalsBronze.textContent = String(medals.bronze);
+      this.renderWinTimeChart();
+    }
+
+    getWinTimeDistribution() {
+      const times = Array.isArray(this.stats.winTimes) ? this.stats.winTimes : [];
+      const counts = WIN_TIME_BUCKETS.map(() => 0);
+      let sumSec = 0;
+
+      for (const raw of times) {
+        const sec = Number(raw);
+        if (!Number.isFinite(sec) || sec < 0) continue;
+        sumSec += sec;
+        const idx = WIN_TIME_BUCKETS.findIndex((b) => sec >= b.min && sec <= b.max);
+        if (idx >= 0) counts[idx] += 1;
+      }
+
+      const total = counts.reduce((acc, n) => acc + n, 0);
+      const maxCount = counts.reduce((acc, n) => Math.max(acc, n), 0);
+      const avgSec = total > 0 ? Math.round(sumSec / total) : null;
+      return { counts, total, maxCount, avgSec };
+    }
+
+    renderWinTimeChart() {
+      const container = this.dom.timeChartBars;
+      if (!container) return;
+
+      const { counts, total, maxCount, avgSec } = this.getWinTimeDistribution();
+      container.innerHTML = '';
+
+      let peakIndex = -1;
+      if (maxCount > 0) {
+        peakIndex = counts.findIndex((c) => c === maxCount);
+      }
+
+      WIN_TIME_BUCKETS.forEach((bucket, idx) => {
+        const count = counts[idx];
+        const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+        const isPeak = maxCount > 0 && count === maxCount;
+
+        const col = document.createElement('div');
+        col.className = 'time-bar-col';
+        if (count > 0) col.classList.add('has-wins');
+        if (isPeak) col.classList.add('is-peak');
+        col.title =
+          total > 0
+            ? `${bucket.fullLabel}: ${count} ${count === 1 ? 'vitória' : 'vitórias'} (${pct}%)`
+            : `${bucket.fullLabel}: 0 vitórias`;
+
+        const countEl = document.createElement('span');
+        countEl.className = 'time-bar-count';
+        countEl.textContent = String(count);
+
+        const trackEl = document.createElement('div');
+        trackEl.className = 'time-bar-track';
+
+        const fillEl = document.createElement('div');
+        fillEl.className = 'time-bar-fill';
+        if (count > 0 && maxCount > 0) {
+          const heightPct = Math.max(12, Math.round((count / maxCount) * 100));
+          fillEl.style.height = `${heightPct}%`;
+        } else {
+          fillEl.style.height = '3px';
+        }
+        trackEl.appendChild(fillEl);
+
+        const labelEl = document.createElement('span');
+        labelEl.className = 'time-bar-label';
+        labelEl.textContent = bucket.label;
+
+        col.appendChild(countEl);
+        col.appendChild(trackEl);
+        col.appendChild(labelEl);
+        container.appendChild(col);
+      });
+
+      if (this.dom.timeChartSummary) {
+        this.dom.timeChartSummary.textContent =
+          total > 0 && avgSec !== null ? `Média: ${this.formatTime(avgSec)}` : 'Sem dados';
+      }
+
+      if (this.dom.timeChartFootnote) {
+        if (total === 0) {
+          this.dom.timeChartFootnote.textContent = 'Vença partidas para preencher o gráfico de tempos.';
+        } else {
+          const peakBucket = WIN_TIME_BUCKETS[peakIndex];
+          const peakPct = Math.round((maxCount / total) * 100);
+          const winsLabel = total === 1 ? '1 vitória registrada' : `${total} vitórias registradas`;
+          this.dom.timeChartFootnote.textContent = `Faixa mais frequente: ${peakBucket.label} (${peakPct}%) • ${winsLabel}`;
+        }
+      }
     }
 
     animateCalendarTransition(animClass) {
@@ -3774,6 +3918,8 @@
         bestMovesDate: null,
         totalWinScore: 0,
         totalPlayTimeSec: 0,
+        winTimes: [],
+        winTimesBackfilledV180: true,
       };
       this.dailyRecords = {};
       this.saveStats();
