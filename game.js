@@ -10,7 +10,7 @@
   // Constants & Card Metadata
   // --------------------------------------------------------------------------
 
-  const GAME_VERSION = '1.7.1';
+  const GAME_VERSION = '1.7.2';
 
   const SUITS = [
     { id: 'spades', symbol: '♠', color: 'black', name: 'Espadas' },
@@ -1934,36 +1934,166 @@
       }
     }
 
+    encodeCardCompact(card) {
+      const suitIdx = SUITS.findIndex((s) => s.id === card.suit);
+      return ((suitIdx >= 0 ? suitIdx : 0) << 5) | ((card.rank & 15) << 1) | (card.faceUp ? 1 : 0);
+    }
+
+    decodeCardCompact(code) {
+      const n = Number(code) || 0;
+      const suit = SUITS[(n >> 5) & 3] || SUITS[0];
+      const rank = (n >> 1) & 15;
+      return {
+        id: `${suit.id}-${rank}`,
+        suit: suit.id,
+        color: suit.color,
+        rank,
+        faceUp: Boolean(n & 1),
+      };
+    }
+
+    encodeCardIdCompact(cardId) {
+      if (typeof cardId !== 'string') return -1;
+      const dash = cardId.indexOf('-');
+      if (dash <= 0) return -1;
+      const suitId = cardId.slice(0, dash);
+      const rank = Number(cardId.slice(dash + 1));
+      const suitIdx = SUITS.findIndex((s) => s.id === suitId);
+      if (suitIdx < 0 || !(rank >= 1 && rank <= 13)) return -1;
+      return (suitIdx << 4) | rank;
+    }
+
+    decodeCardIdCompact(code) {
+      const n = Number(code);
+      if (!Number.isInteger(n) || n < 0) return null;
+      const suit = SUITS[(n >> 4) & 3];
+      const rank = n & 15;
+      if (!suit || !(rank >= 1 && rank <= 13)) return null;
+      return `${suit.id}-${rank}`;
+    }
+
+    serializeSnapshotCompact(snap) {
+      return {
+        st: snap.stock.map((c) => this.encodeCardCompact(c)),
+        wa: snap.waste.map((c) => this.encodeCardCompact(c)),
+        fo: snap.foundations.map((f) => f.map((c) => this.encodeCardCompact(c))),
+        ta: snap.tableaus.map((t) => t.map((c) => this.encodeCardCompact(c))),
+        sc: snap.score,
+        mv: snap.moves,
+        sf: Array.from(snap.scoredFoundationCards, (id) => this.encodeCardIdCompact(id)).filter((v) => v >= 0),
+        sw: Array.from(snap.scoredWasteCards, (id) => this.encodeCardIdCompact(id)).filter((v) => v >= 0),
+        sl: Array.from(snap.scoredFlippedCards, (id) => this.encodeCardIdCompact(id)).filter((v) => v >= 0),
+      };
+    }
+
+    deserializeSnapshotCompact(raw) {
+      if (
+        !raw ||
+        !Array.isArray(raw.st) ||
+        !Array.isArray(raw.wa) ||
+        !Array.isArray(raw.fo) ||
+        raw.fo.length !== 4 ||
+        !Array.isArray(raw.ta) ||
+        raw.ta.length !== 7
+      ) {
+        return null;
+      }
+      const stock = raw.st.map((c) => this.decodeCardCompact(c));
+      const waste = raw.wa.map((c) => this.decodeCardCompact(c));
+      const foundations = raw.fo.map((f) => (Array.isArray(f) ? f.map((c) => this.decodeCardCompact(c)) : []));
+      const tableaus = raw.ta.map((t) => (Array.isArray(t) ? t.map((c) => this.decodeCardCompact(c)) : []));
+      const totalCards =
+        stock.length +
+        waste.length +
+        foundations.reduce((sum, f) => sum + f.length, 0) +
+        tableaus.reduce((sum, t) => sum + t.length, 0);
+      if (totalCards !== 52) return null;
+
+      const decodeIdSet = (arr) => {
+        const out = new Set();
+        if (Array.isArray(arr)) {
+          for (const item of arr) {
+            const id = typeof item === 'string' ? item : this.decodeCardIdCompact(item);
+            if (id) out.add(id);
+          }
+        }
+        return out;
+      };
+
+      return {
+        stock,
+        waste,
+        foundations,
+        tableaus,
+        score: Math.max(0, Number(raw.sc) || 0),
+        moves: Math.max(0, Number(raw.mv) || 0),
+        scoredFoundationCards: decodeIdSet(raw.sf),
+        scoredWasteCards: decodeIdSet(raw.sw),
+        scoredFlippedCards: decodeIdSet(raw.sl),
+      };
+    }
+
     saveActiveGame() {
       if (
         this.hasWon ||
-        (this.moves === 0 && this.elapsedSeconds === 0) ||
+        (this.moves === 0 && this.elapsedSeconds === 0 && this.getHistoryTotal() === 0) ||
         !this.initialDeck ||
         this.initialDeck.length !== 52
       ) {
         this.clearSavedGame();
         return;
       }
+      const basePayload = {
+        version: 2,
+        activeDailyKey: this.activeDailyKey,
+        drawCount: this.drawCount,
+        initialDeck: this.initialDeck,
+        stock: this.stock,
+        waste: this.waste,
+        foundations: this.foundations,
+        tableaus: this.tableaus,
+        score: this.score,
+        moves: this.moves,
+        elapsedSeconds: this.elapsedSeconds,
+        scoredFoundationCards: Array.from(this.scoredFoundationCards),
+        scoredWasteCards: Array.from(this.scoredWasteCards),
+        scoredFlippedCards: Array.from(this.scoredFlippedCards),
+      };
+      const serializedHistory = this.history.map((s) => this.serializeSnapshotCompact(s));
+      const serializedRedo = this.redoHistory.map((s) => this.serializeSnapshotCompact(s));
       try {
-        const payload = {
-          version: 1,
-          activeDailyKey: this.activeDailyKey,
-          drawCount: this.drawCount,
-          initialDeck: this.initialDeck,
-          stock: this.stock,
-          waste: this.waste,
-          foundations: this.foundations,
-          tableaus: this.tableaus,
-          score: this.score,
-          moves: this.moves,
-          elapsedSeconds: this.elapsedSeconds,
-          scoredFoundationCards: Array.from(this.scoredFoundationCards),
-          scoredWasteCards: Array.from(this.scoredWasteCards),
-          scoredFlippedCards: Array.from(this.scoredFlippedCards),
-        };
-        localStorage.setItem(STORAGE_KEYS.SAVED_GAME, JSON.stringify(payload));
+        localStorage.setItem(
+          STORAGE_KEYS.SAVED_GAME,
+          JSON.stringify({
+            ...basePayload,
+            history: serializedHistory,
+            redoHistory: serializedRedo,
+          })
+        );
       } catch (_) {
-        // Ignore quota errors
+        // Fallback if storage quota is tight: preserve initial state + recent undo/redo states
+        try {
+          const trimmedHistory =
+            serializedHistory.length > 200
+              ? [serializedHistory[0], ...serializedHistory.slice(-199)]
+              : serializedHistory;
+          const trimmedRedo = serializedRedo.slice(-100);
+          localStorage.setItem(
+            STORAGE_KEYS.SAVED_GAME,
+            JSON.stringify({
+              ...basePayload,
+              history: trimmedHistory,
+              redoHistory: trimmedRedo,
+            })
+          );
+        } catch (__) {
+          // Last-resort fallback: preserve current board state without history
+          try {
+            localStorage.setItem(STORAGE_KEYS.SAVED_GAME, JSON.stringify(basePayload));
+          } catch (___) {
+            // Ignore quota errors
+          }
+        }
       }
     }
 
@@ -1972,6 +2102,12 @@
         const raw = localStorage.getItem(STORAGE_KEYS.SAVED_GAME);
         if (!raw) return false;
         const saved = JSON.parse(raw);
+        const restoredHistory = Array.isArray(saved && saved.history)
+          ? saved.history.map((s) => this.deserializeSnapshotCompact(s)).filter(Boolean)
+          : [];
+        const restoredRedo = Array.isArray(saved && saved.redoHistory)
+          ? saved.redoHistory.map((s) => this.deserializeSnapshotCompact(s)).filter(Boolean)
+          : [];
         if (
           !saved ||
           !Array.isArray(saved.initialDeck) ||
@@ -1982,7 +2118,12 @@
           saved.foundations.length !== 4 ||
           !Array.isArray(saved.tableaus) ||
           saved.tableaus.length !== 7 ||
-          !(Number(saved.moves) > 0 || Number(saved.elapsedSeconds) > 0)
+          !(
+            Number(saved.moves) > 0 ||
+            Number(saved.elapsedSeconds) > 0 ||
+            restoredHistory.length > 0 ||
+            restoredRedo.length > 0
+          )
         ) {
           this.clearSavedGame();
           return false;
@@ -2015,8 +2156,8 @@
         this.waste = this.cloneCards(saved.waste);
         this.foundations = saved.foundations.map((f) => this.cloneCards(f));
         this.tableaus = saved.tableaus.map((t) => this.cloneCards(t));
-        this.history = [];
-        this.redoHistory = [];
+        this.history = restoredHistory;
+        this.redoHistory = restoredRedo;
         this.score = Math.max(0, Number(saved.score) || 0);
         this.moves = Math.max(0, Number(saved.moves) || 0);
         this.elapsedSeconds = Math.max(0, Number(saved.elapsedSeconds) || 0);
